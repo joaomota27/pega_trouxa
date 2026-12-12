@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyAdLibrary, decide, FailingLedger, spinKey, LedgerError, MAX_RULES, MemoryLedger, parseCondition, parseConfig, replay, RULE_FIELDS, type Rule } from '../src';
+import { classifyAdLibrary, decide, decoyFor, FailingLedger, spinKey, LedgerError, MAX_RULES, MemoryLedger, parseCondition, parseConfig, replay, RULE_FIELDS, type Rule } from '../src';
 import { cfg, req } from './helpers';
 
 const rule = (id: string, condition: unknown, action: Rule['action'] = 'ENCAMINHAR'): Rule => ({
@@ -324,6 +324,32 @@ describe('ação REDIRECIONAR', () => {
     expect(issues).toHaveLength(2);
     const ok = parseConfig({ ...base, rules: [{ id: 'z', name: 'z', action: 'REDIRECIONAR', target: 'https://x.com/p', condition: META }] }, () => undefined);
     expect(ok?.rules[0]).toMatchObject({ action: 'REDIRECIONAR', target: 'https://x.com/p' });
+  });
+});
+
+describe('página alternativa (decoys)', () => {
+  const base = { version: 'v', ownHosts: ['a.com', 'b.com'], recoveryUrl: 'https://a.com/r' };
+  it('config aceita https de host próprio; descarta o resto com aviso', () => {
+    const issues: string[] = [];
+    const c = parseConfig({ ...base, decoys: { 'a.com': 'https://x.example/p', 'outro.com': 'https://x.example/q', 'b.com': 'http://x.example/r', 'WWW.a.com': 'https://x.example/w' } }, (m) => issues.push(m));
+    expect(c?.decoys).toEqual({ 'a.com': 'https://x.example/w' });
+    expect(issues).toHaveLength(2);
+  });
+  it('decoyFor: host exato, subdomínio e o mais específico; sem entrada = null', () => {
+    const d = { decoys: { 'a.com': 'https://x/1', 'loja.a.com': 'https://x/2' } };
+    expect(decoyFor(d, 'a.com')).toBe('https://x/1');
+    expect(decoyFor(d, 'www.a.com')).toBe('https://x/1');
+    expect(decoyFor(d, 'loja.a.com')).toBe('https://x/2');
+    expect(decoyFor(d, 'b.loja.a.com')).toBe('https://x/2');
+    expect(decoyFor(d, 'zona.com')).toBeNull();
+    expect(decoyFor(d, 'nota.com')).toBeNull();
+  });
+  it('REDUZIDA vale só com página alternativa para o host, mesmo sem variante por query', async () => {
+    const r = [rule('t', ANY_HOST, 'REDUZIDA')];
+    const comDecoy = cfg({ variant: null, rules: r, decoys: { 'meusite.com.br': 'https://x.example/sem-preco' } });
+    expect((await decide(req({ host: 'meusite.com.br' }), comDecoy, new MemoryLedger())).decision).toBe('REDUZIDA');
+    const outroHost = cfg({ variant: null, rules: r, decoys: { 'outro.com': 'https://x.example/sem-preco' } });
+    expect((await decide(req({ host: 'meusite.com.br' }), outroHost, new MemoryLedger())).reason).toBe('variant_unavailable');
   });
 });
 

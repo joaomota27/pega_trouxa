@@ -57,6 +57,8 @@ export function pathLabel(path: string): string {
     return `Quanto desviar · ${ORIGIN_LABEL[o] ?? o}`;
   }
   if (path === 'allocation.originPct') return 'Quanto desviar por origem';
+  if (path.startsWith('decoys.')) return `Página sem preço · ${path.slice('decoys.'.length)}`;
+  if (path === 'decoys') return 'Páginas sem preço';
   if (path.startsWith('weights.')) return `Peso do sinal: ${signalLabel(path.slice('weights.'.length))}`;
   if (path.startsWith('variant.')) return `Versão reduzida · ${path.slice('variant.'.length) === 'param' ? 'parâmetro' : 'valor'}`;
   return path;

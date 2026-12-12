@@ -3,7 +3,7 @@ import { allocate, takeCap, type AllocResult } from './allocation';
 import { checkAllowlist } from './allowlist';
 import { aiBlock, evaluatePolicy, type PolicyVerdict } from './ai-policy';
 import { isOwnHost, isRecoveryHost, makeRcid, rcidFromSearch } from './clone';
-import type { DesvioConfig } from './config';
+import { canReduce, type DesvioConfig } from './config';
 import { serverFingerprint } from './fingerprint';
 import { inputHash } from './input-hash';
 import { LedgerError, type Ledger, type LedgerErrorCode } from './ledger';
@@ -211,7 +211,7 @@ export async function decide(
     if (pv !== null) {
       const o = { touch: null, capCount: null } as const;
       if (pv === 1) return { ...own, decision: 'COMPLETA', reason: 'preview', rule: 'preview:full', obs: o };
-      if (cfg.variant === null) return { ...own, decision: 'COMPLETA', reason: 'variant_unavailable', rule: 'preview:variant_unavailable', obs: o };
+      if (!canReduce(cfg, input.host)) return { ...own, decision: 'COMPLETA', reason: 'variant_unavailable', rule: 'preview:variant_unavailable', obs: o };
       return { ...own, decision: 'REDUZIDA', reason: 'preview', rule: 'preview:reduced', obs: o };
     }
     const hit = firstMatchingRule(rules, ruleRow);
@@ -222,7 +222,7 @@ export async function decide(
     // ENCAMINHAR não tem destino no próprio site e não toca o teto: vira COMPLETA.
     if (hit.action === 'ENCAMINHAR') return { ...own, decision: 'COMPLETA', reason: 'rule', rule: `rule:${hit.id}:own`, obs };
     if (hit.action === 'REDUZIDA') {
-      if (cfg.variant === null) return { ...own, decision: 'COMPLETA', reason: 'variant_unavailable', rule: `rule:${hit.id}:variant_unavailable`, obs };
+      if (!canReduce(cfg, input.host)) return { ...own, decision: 'COMPLETA', reason: 'variant_unavailable', rule: `rule:${hit.id}:variant_unavailable`, obs };
       return { ...own, decision: 'REDUZIDA', reason: 'rule', rule: `rule:${hit.id}`, obs };
     }
     return { ...own, decision: 'COMPLETA', reason: 'rule', rule: `rule:${hit.id}`, obs };
@@ -255,7 +255,7 @@ export async function decide(
       }
       if (hit.action === 'REDUZIDA') {
         // A variante só existe se a config diz como pedi-la à origem. Sem isso: página completa.
-        if (cfg.variant === null) {
+        if (!canReduce(cfg, input.host)) {
           return { ...ruled, decision: 'COMPLETA', reason: 'variant_unavailable', rule: `rule:${hit.id}:variant_unavailable`, obs };
         }
         return { ...ruled, decision: 'REDUZIDA', reason: 'rule', rule: `rule:${hit.id}`, obs };

@@ -25,7 +25,7 @@ export function versionOf(cfg: DesvioConfig): string {
 export async function buildConfig(q: Sql): Promise<DesvioConfig> {
   // Leituras independentes: em paralelo, uma ida e volta ao banco em vez de três em sequência.
   const [domains, settings, active] = await Promise.all([
-    q.query<{ host: string }>('select host from domains where enabled order by host'),
+    q.query<{ host: string; decoy_url: string | null }>('select host, decoy_url from domains where enabled order by host'),
     getSettings(q),
     q.query<{ id: string; name: string; condition: unknown; action: string; target: string | null; scope: string | null }>(
       `select id, name, condition, action, target, scope from rules where status = 'active' order by position`,
@@ -33,7 +33,7 @@ export async function buildConfig(q: Sql): Promise<DesvioConfig> {
   ]);
   const issues: string[] = [];
   const cfg = parseConfig(
-    { ...settings, version: 'pending', ownHosts: domains.map((d) => d.host), rules: active.map(({ target, scope, ...r }) => ({ ...r, ...(target === null ? {} : { target }), ...(scope === null ? {} : { scope }) })) },
+    { ...settings, version: 'pending', ownHosts: domains.map((d) => d.host), decoys: Object.fromEntries(domains.filter((d) => d.decoy_url).map((d) => [d.host, d.decoy_url])), rules: active.map(({ target, scope, ...r }) => ({ ...r, ...(target === null ? {} : { target }), ...(scope === null ? {} : { scope }) })) },
     (m) => issues.push(m),
   );
   // No painel o rigor é total: regra ativa inválida bloqueia a publicação (no edge só ela é descartada).

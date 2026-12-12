@@ -16,6 +16,8 @@ O resultado de conteúdo tem **três saídas**: `COMPLETA`, `ENCAMINHAR` e `REDU
 `COMPLETA` e `ENCAMINHAR`; `REDUZIDA` (a mesma página sem a camada comercial, headline e ângulo preservados) só sai de
 uma **regra** com essa ação. Ver "Fase 2" nos limites e no fim desta seção.
 
+**Página alternativa por domínio (`decoys`):** `domains.decoy_url` (https) vira `decoys: host → URL` na config. Em REDUZIDA, se o host tem página alternativa o edge a busca direto (sem cookies nem headers do visitante; só 200 + HTML, senão página completa) e NÃO pede `?param=value` à origem; sem entrada vale a variante por query. REDUZIDA existe se houver variante OU página alternativa para o host. O painel só grava depois de abrir as duas páginas e recusar HTML idêntico (servidor do painel busca: só https público). Funciona bem em página estática (assets relativos pedem ao site do visitante).
+
 **Visão de teste (`__v`):** em host PRÓPRIO, `?__v=1` força a página completa e `?__v=2` a REDUZIDA (sem variante: completa), ignorando as regras; `reason: preview`. Não vale em clone. Plataformas e crawlers de IA saem antes. O edge remove `__v` antes da origem. **Qualquer pessoa que souber o parâmetro o usa** (ex.: um espião pode pedir `__v=1` para escapar de uma regra); não é um segredo.
 
 **Escopo por caminho:** `rule.scope` (opcional, `/…`, sem query, até 128) limita a regra ao caminho e ao que está abaixo dele, com fronteira de segmento (`/oferta` cobre `/oferta/x`, não `/oferta2`). Vale em own e clone. Escopo inválido descarta só aquela regra, com aviso.

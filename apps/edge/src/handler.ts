@@ -2,6 +2,7 @@ import {
   beaconConsistent,
   checkAllowlist,
   decide,
+  decoyFor,
   normalize,
   parseBeacon,
   PREVIEW_PARAM,
@@ -22,6 +23,8 @@ export interface Deps {
   upstream: Upstream;
   now: () => number;
   newId: () => string;
+  /** busca direta de uma URL (página alternativa). Padrão: fetch global. Injetável nos testes. */
+  fetchUrl?: (url: string, init: RequestInit) => Promise<Response>;
   /** erro inesperado no pipeline (bug): o edge abre para a origem, mas o erro aparece aqui */
   onError?: (e: unknown) => void;
 }
@@ -102,6 +105,20 @@ function withoutVariantParam(request: Request, v: VariantConfig | null): Request
   u.searchParams.delete(REDIRECT_MARK);
   u.searchParams.delete(PREVIEW_PARAM);
   return new Request(u.toString(), request);
+}
+
+/**
+ * Busca a página alternativa direto na URL configurada. Não repassa cookies, Authorization nem nenhum header do
+ * visitante. Vale só com 200 e HTML; qualquer outra coisa (ou erro) = indisponível e o visitante vê a completa.
+ */
+async function fetchDecoy(url: string, d: Deps): Promise<Response | null> {
+  try {
+    const res = await (d.fetchUrl ?? ((u, init) => fetch(u, init)))(url, { method: 'GET', headers: { accept: 'text/html' }, redirect: 'follow' });
+    const html = (res.headers.get('content-type') ?? '').toLowerCase().includes('text/html');
+    return res.status === 200 && html ? res : null;
+  } catch {
+    return null;
+  }
 }
 
 /** A variante vale só se a origem respondeu 200 com HTML; qualquer outra coisa (ou erro) = indisponível. */
@@ -191,10 +208,12 @@ async function enforce(
     };
   }
 
-  if (rec.decision === 'REDUZIDA' && cfg.variant) {
-    const variant = await fetchVariant(request, cfg.variant, d);
-    if (variant) return { res: noStoreHtml(variant), action: 'reduced' };
-    // Origem sem variante: o visitante recebe a página completa e o log diz isso (REDUZIDA + served).
+  if (rec.decision === 'REDUZIDA') {
+    // Página alternativa do domínio tem prioridade; sem ela, a variante por query (como antes).
+    const decoy = decoyFor(cfg, rec.host);
+    const page = decoy ? await fetchDecoy(decoy, d) : cfg.variant ? await fetchVariant(request, cfg.variant, d) : null;
+    if (page) return { res: noStoreHtml(page), action: 'reduced' };
+    // Sem página/variante utilizável: o visitante recebe a página completa e o log diz isso (REDUZIDA + served).
   }
 
   return { res: noStoreHtml(await d.upstream(withoutVariantParam(request, cfg.variant))), action: 'served' };

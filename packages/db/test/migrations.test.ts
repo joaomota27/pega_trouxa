@@ -29,7 +29,7 @@ describe('migrations', () => {
 
   it('as nove aplicam em ordem, numeração contínua', () => {
     const files = readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort();
-    expect(files.map((f) => f.slice(0, 3))).toEqual(['001', '002', '003', '004', '005', '006', '007', '008', '009', '010', '011', '012', '013']);
+    expect(files.map((f) => f.slice(0, 3))).toEqual(['001', '002', '003', '004', '005', '006', '007', '008', '009', '010', '011', '012', '013', '014']);
     expect(files[0]).toBe('001_retention.sql');
   });
 

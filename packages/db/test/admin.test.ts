@@ -136,6 +136,23 @@ describe('excluir regra', () => {
   });
 });
 
+describe('página alternativa por domínio', () => {
+  it('grava, limpa, recusa não-https, o banco também, e entra na config publicada', async () => {
+    const { addDomain, setDomainDecoy, buildConfig, updateSettings } = await import('../src');
+    await addDomain(q, ACTOR, 'meusite.com.br');
+    await updateSettings(q, ACTOR, { recoveryUrl: 'https://meusite.com.br/lp' });
+    await setDomainDecoy(q, ACTOR, 'meusite.com.br', 'https://sem.example/oferta');
+    expect((await listDomains(q))[0]?.decoy_url).toBe('https://sem.example/oferta');
+    await expect(setDomainDecoy(q, ACTOR, 'meusite.com.br', 'http://x.example')).rejects.toMatchObject({ code: 'bad_decoy' });
+    await expect(setDomainDecoy(q, ACTOR, 'meusite.com.br', 'https://a b.example')).rejects.toMatchObject({ code: 'bad_decoy' });
+    await expect(setDomainDecoy(q, ACTOR, 'nao.existe.com', 'https://x.example')).rejects.toMatchObject({ code: 'not_found' });
+    await expect(q.query(`update domains set decoy_url = 'ftp://x' where host = 'meusite.com.br'`)).rejects.toThrow();
+    expect((await buildConfig(q)).decoys).toEqual({ 'meusite.com.br': 'https://sem.example/oferta' });
+    await setDomainDecoy(q, ACTOR, 'meusite.com.br', '  ');
+    expect((await listDomains(q))[0]?.decoy_url).toBeNull();
+  });
+});
+
 describe('dry-run real', () => {
   it('conta casamentos no decision_log recente e libera a ativação', async () => {
     const mk = (id: string, country: string, score: number) =>

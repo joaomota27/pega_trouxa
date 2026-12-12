@@ -452,6 +452,60 @@ describe('edge: variante REDUZIDA', () => {
   });
 });
 
+describe('edge: página alternativa (decoy)', () => {
+  const DECOY = 'https://semprecos.example/oferta';
+  const cfgD = (over: Partial<DesvioConfig> = {}): DesvioConfig => ({
+    ...CFG,
+    variant: { param: 'dv', value: 'r' },
+    decoys: { 'meusite.com.br': DECOY },
+    allocation: { ...CFG.allocation, globalPct: 0 },
+    rules: [{ id: 'red', name: 'r', action: 'REDUZIDA' as const, condition: { field: 'path' as const, op: 'contains' as const, value: '/oferta' } }],
+    ...over,
+  });
+  const html = (b: string, status = 200) => new Response(b, { status, headers: { 'content-type': 'text/html' } });
+  it('REDUZIDA com decoy: serve a página alternativa, sem cookie nem header do visitante, e não chama a origem', async () => {
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    const rows: LogRow[] = [];
+    const upstreamCalls: string[] = [];
+    const deps: Deps = {
+      config: { get: () => Promise.resolve(cfgD()) },
+      ledger: new MemoryLedger(),
+      sink: { write: (r) => (rows.push(r), Promise.resolve()) },
+      upstream: (r) => (upstreamCalls.push(r.url), Promise.resolve(html('COMPLETA'))),
+      fetchUrl: (url, init) => (calls.push({ url, init }), Promise.resolve(html('SEM-PRECO'))),
+      now: () => Date.UTC(2026, 11, 6, 12, 0, 0),
+      newId: () => 'id1',
+    };
+    const handle = createHandler(deps);
+    const res = await handle(new Request('https://meusite.com.br/oferta', { headers: { ...BROWSER, cookie: 'sessao=abc', authorization: 'Bearer x' } }), { waitUntil: () => undefined });
+    expect(await res.text()).toBe('SEM-PRECO');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe(DECOY);
+    expect(JSON.stringify(calls[0]!.init.headers)).not.toMatch(/cookie|authorization|sessao/i);
+    expect(upstreamCalls).toHaveLength(0);
+  });
+  it('decoy fora do ar (500, não-HTML ou erro): o visitante recebe a página completa', async () => {
+    for (const impl of [() => Promise.resolve(html('x', 500)), () => Promise.resolve(new Response('{}', { headers: { 'content-type': 'application/json' } })), () => Promise.reject(new Error('rede'))]) {
+      const deps: Deps = {
+        config: { get: () => Promise.resolve(cfgD()) },
+        ledger: new MemoryLedger(),
+        sink: { write: () => Promise.resolve() },
+        upstream: () => Promise.resolve(html('COMPLETA')),
+        fetchUrl: impl,
+        now: () => Date.UTC(2026, 11, 6, 12, 0, 0),
+        newId: () => 'id1',
+      };
+      const res = await createHandler(deps)(new Request('https://meusite.com.br/oferta', { headers: BROWSER }), { waitUntil: () => undefined });
+      expect(await res.text()).toBe('COMPLETA');
+    }
+  });
+  it('sem decoy para o host, vale a variante por query como antes', async () => {
+    const seen: string[] = [];
+    const { call } = setup({ cfg: cfgD({ decoys: {} }), upstream: (r) => (seen.push(r.url), new URL(r.url).searchParams.get('dv') === 'r' ? html('VARIANTE') : html('COMPLETA')) });
+    expect(await (await call('https://meusite.com.br/oferta')).text()).toBe('VARIANTE');
+  });
+});
+
 describe('regra REDIRECIONAR', () => {
   const cfgRedir = (): DesvioConfig => ({
     ...CFG,

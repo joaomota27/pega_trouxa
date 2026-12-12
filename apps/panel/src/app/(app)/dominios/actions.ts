@@ -1,8 +1,9 @@
 'use server';
 
-import { addDomain, removeDomain, setDomainEnabled, updateSettings } from '@desvio/db';
+import { addDomain, removeDomain, setDomainDecoy, setDomainEnabled, updateSettings } from '@desvio/db';
 import { revalidatePath } from 'next/cache';
 import { ensureRoute, removeRoute } from '@/lib/cf-routes';
+import { checkDecoy } from '@/lib/decoy-check';
 import { sql } from '@/lib/db';
 import { env } from '@/lib/env';
 import { done, fail, messageOf, num, str, type ActionState } from '@/lib/form';
@@ -86,6 +87,27 @@ export async function saveSnippetAction(_p: ActionState, fd: FormData): Promise<
     const changed = await updateSettings(sql(), actorOf(user), patch);
     refresh();
     return done(changed.length ? 'Salvo. Publique para valer.' : 'Nada mudou.');
+  } catch (e) {
+    return fail(messageOf(e));
+  }
+}
+
+/** Grava a página sem preço do domínio depois de conferir que abre e que NÃO é igual à completa. Vazio limpa. */
+export async function saveDecoyAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  const user = await requireAdmin();
+  try {
+    const host = str(fd, 'host');
+    const url = str(fd, 'decoyUrl');
+    if (url === '') {
+      await setDomainDecoy(sql(), actorOf(user), host, null);
+      refresh();
+      return done('Página sem preço removida. Em REDUZIDA vale a versão por parâmetro, se houver.');
+    }
+    const c = await checkDecoy(`https://${host}/`, url);
+    if (!c.ok) return fail(c.error);
+    await setDomainDecoy(sql(), actorOf(user), host, url);
+    refresh();
+    return done(c.warning ? `Salva. ${c.warning}` : 'Página sem preço salva. Clique em Publicar para valer no ar.');
   } catch (e) {
     return fail(messageOf(e));
   }

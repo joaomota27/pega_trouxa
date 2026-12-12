@@ -6,7 +6,7 @@ import { sql } from '@/lib/db';
 import { env } from '@/lib/env';
 import { messageOf } from '@/lib/form';
 import { requireUser } from '@/lib/session';
-import { addDomainAction, removeDomainAction, saveRecoveryAction, saveSnippetAction, saveVariantAction, toggleDomainAction } from './actions';
+import { addDomainAction, removeDomainAction, saveDecoyAction, saveRecoveryAction, saveSnippetAction, saveVariantAction, toggleDomainAction } from './actions';
 
 export const metadata = { title: 'Meus sites e código' };
 export const dynamic = 'force-dynamic';
@@ -109,6 +109,30 @@ export default async function DomainsPage() {
           </div>
         </ActionForm>
       </div>
+
+      {domains.length > 0 && (
+        <div className="card">
+          <h2>Opcional: página sem preço (por site)</h2>
+          <p className="muted">
+            Quando uma regra pedir a versão reduzida de um site, o visitante recebe <b>esta página</b> no lugar da completa. Cole o endereço de uma página sua
+            que não mostre o preço. Ela vale por site e tem prioridade sobre a versão por parâmetro (abaixo). O painel confere se a página abre e se é
+            <b> diferente</b> da completa: se for idêntica, não salva.
+          </p>
+          <p className="hint"><b>Atenção:</b> funciona bem em <b>página estática</b>. Imagens, CSS e links com endereço relativo (<code>/img/a.png</code>) são pedidos ao <b>seu site</b>, não ao endereço da página sem preço; se ela depende de arquivos próprios, use endereços completos (https://…) dentro dela.</p>
+          {domains.map((d) => (
+            <ActionForm key={d.id} action={saveDecoyAction}>
+              <input type="hidden" name="host" value={d.host} />
+              <div className="row" style={{ marginTop: 10 }}>
+                <div className="field" style={{ flex: 3 }}>
+                  <label htmlFor={`decoy-${d.id}`}>{d.host}</label>
+                  <input id={`decoy-${d.id}`} name="decoyUrl" type="text" defaultValue={d.decoy_url ?? ''} placeholder="https://semprecos.exemplo.com/oferta" disabled={!admin} />
+                </div>
+                {admin && <SubmitButton>Salvar</SubmitButton>}
+              </div>
+            </ActionForm>
+          ))}
+        </div>
+      )}
 
       <div className="card">
         <h2>Opcional: versão reduzida da página</h2>
