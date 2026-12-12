@@ -1,4 +1,4 @@
-import { classifyOrigin, evalCondition, parseCondition } from '@desvio/core';
+import { classifyOrigin, deviceFromHeaders, evalCondition, parseCondition } from '@desvio/core';
 import { recordAudit, type Actor } from './audit';
 import { json, type Sql } from './sql';
 
@@ -97,6 +97,14 @@ export function reorderRules(q: Sql, actor: Actor, ids: readonly string[]): Prom
   });
 }
 
+/** headers guardados no input do log (jsonb): só strings valem. Sem UA vira desktop, como no pipeline. */
+function deviceOfRow(h: unknown): 'desktop' | 'mobile' {
+  const o = typeof h === 'string' ? (JSON.parse(h) as unknown) : h;
+  const headers: Record<string, string> = {};
+  if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) if (typeof v === 'string') headers[k.toLowerCase()] = v;
+  return deviceFromHeaders(headers);
+}
+
 export interface DryRunResult {
   matched: number;
   total: number;
@@ -104,7 +112,7 @@ export interface DryRunResult {
 }
 
 // `origin` (do tráfego) não é coluna: sai do `search` guardado no record, com a mesma função do pipeline
-const DRY_RUN_COLUMNS = `country, asn, host, path, score, record->>'search' as search`;
+const DRY_RUN_COLUMNS = `country, asn, host, path, score, record->>'search' as search, input->'headers' as headers`;
 
 /**
  * Dry-run de verdade: avalia a condição sobre as decisões reais das últimas `hours` horas
@@ -118,7 +126,7 @@ export async function dryRunRule(q: Sql, actor: Actor, id: string, hours = 24): 
     `select ${DRY_RUN_COLUMNS} from decision_log where ts >= now() - make_interval(hours => $1) order by ts desc limit 20000`,
     [hours],
   );
-  const matched = rows.filter((r) => evalCondition(cond, { ...r, origin: classifyOrigin(typeof r['search'] === 'string' ? r['search'] : '') })).length;
+  const matched = rows.filter((r) => evalCondition(cond, { ...r, origin: classifyOrigin(typeof r['search'] === 'string' ? r['search'] : ''), device: deviceOfRow(r['headers']) })).length;
   await recordDryRun(q, actor, id, matched);
   return { matched, total: rows.length, windowHours: hours };
 }

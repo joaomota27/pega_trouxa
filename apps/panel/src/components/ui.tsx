@@ -29,3 +29,13 @@ export function PageHead({ title, sub, children }: { title: string; sub?: string
 export const fmtInt = (n: number): string => n.toLocaleString('pt-BR');
 export const fmtDate = (d: Date | string | number): string =>
   new Date(d).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'America/Sao_Paulo' });
+
+/** Explicação recolhível em português simples: aparece no topo da tela, aberta só quando `open`. */
+export function Help({ title = 'Como funciona', open, children }: { title?: string; open?: boolean; children: ReactNode }) {
+  return (
+    <details className="help" open={open}>
+      <summary>{title}</summary>
+      {children}
+    </details>
+  );
+}

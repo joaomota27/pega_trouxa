@@ -152,3 +152,12 @@ export function normalize(headers: Readonly<Record<string, string>>): Normalized
     lang,
   };
 }
+
+/** Aparelho para o campo `device` das regras: celular se o UA diz Mobi/iPhone ou o Client Hint diz ?1. */
+export function deviceOf(c: Pick<NormalizedClient, 'mobile' | 'hints'>): 'desktop' | 'mobile' {
+  return c.mobile || c.hints.mobile === true ? 'mobile' : 'desktop';
+}
+
+export function deviceFromHeaders(headers: Readonly<Record<string, string>>): 'desktop' | 'mobile' {
+  return deviceOf(normalize(headers));
+}

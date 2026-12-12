@@ -16,11 +16,11 @@ export async function addDomainAction(_p: ActionState, fd: FormData): Promise<Ac
     const d = await addDomain(sql(), actorOf(user), str(fd, 'host'), str(fd, 'label') || undefined);
     refresh();
     const target = env.routes();
-    if (!target) return done(`${d.host} adicionado. Sem CF_API_TOKEN: crie a rota na Cloudflare à mão. Publique para o edge reconhecê-lo.`);
+    if (!target) return done(`${d.host} adicionado. A ligação automática com a Cloudflare não está configurada (CF_API_TOKEN): crie a rota por lá. Depois clique em Publicar.`);
     const route = await ensureRoute(target, d.host);
     return route.ok
-      ? done(`${d.host} adicionado e ligado ao edge (${route.note}). Publique para o edge reconhecê-lo.`)
-      : fail(`${d.host} foi adicionado, mas a rota NÃO foi criada: ${route.error}. Crie na Cloudflare ou remova e adicione de novo.`);
+      ? done(`${d.host} adicionado e ligado ao sistema (${route.note}). Agora clique em Publicar.`)
+      : fail(`${d.host} foi adicionado, mas a ligação com a Cloudflare NÃO foi criada: ${route.error}. Crie por lá ou remova o site e adicione de novo.`);
   } catch (e) {
     return fail(messageOf(e));
   }

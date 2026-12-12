@@ -5,9 +5,10 @@ import { ActionForm, SubmitButton } from '@/components/ActionForm';
 import { Badge, PageHead, fmtDate } from '@/components/ui';
 import { sql } from '@/lib/db';
 import { requireUser } from '@/lib/session';
+import { DECISION_LABEL, reasonLabel } from '@/lib/words';
 import { replayAction } from './actions';
 
-export const metadata = { title: 'Decisão' };
+export const metadata = { title: 'Detalhe da visita' };
 export const dynamic = 'force-dynamic';
 
 export default async function LogDetail({ params }: { params: Promise<{ id: string }> }) {
@@ -20,30 +21,30 @@ export default async function LogDetail({ params }: { params: Promise<{ id: stri
   const joined = r.rcid ? await byRcid(q, r.rcid) : null;
   return (
     <>
-      <PageHead title="Decisão" sub={`${r.requestId} · ${fmtDate(r.ts)}`}>
-        <Link href="/log" className="btn">Voltar ao log</Link>
+      <PageHead title="Detalhe da visita" sub={`${r.requestId} · ${fmtDate(r.ts)}`}>
+        <Link href="/log" className="btn">Voltar às visitas</Link>
       </PageHead>
       <div className="card">
         <div className="row" style={{ alignItems: 'center' }}>
-          <Badge kind={r.decision} />
-          <Badge kind={r.policy.action}>política: {r.policy.action}</Badge>
-          <span className="mono">{r.rule}</span>
-          <span className="muted">score {r.score} · {r.origin} · config {r.configVersion}</span>
+          <Badge kind={r.decision}>{DECISION_LABEL[r.decision] ?? r.decision}</Badge>
+          <Badge kind={r.policy.action}>robô: {r.policy.action}</Badge>
+          <span>{reasonLabel(r.reason)}</span>
+          <span className="muted">chance de robô {r.score} · {r.origin === 'own' ? 'seu site' : 'cópia'} · versão no ar {r.configVersion}</span>
         </div>
         {r.location && <p className="mono" style={{ marginTop: 12 }}>→ {r.location}</p>}
         <ActionForm action={replayAction}>
           <input type="hidden" name="id" value={r.requestId} />
-          <div style={{ marginTop: 12 }}><SubmitButton variant="plain">Reproduzir a decisão</SubmitButton></div>
+          <div style={{ marginTop: 12 }}><SubmitButton variant="plain">Refazer a decisão para conferir</SubmitButton></div>
         </ActionForm>
       </div>
       <div className="grid2">
-        <div className="card"><h2>Sinais e estado do ledger</h2><pre>{JSON.stringify({ signals: r.signals, bucket: r.bucket, effectivePct: r.effectivePct, ledger: r.obs, reason: r.reason }, null, 2)}</pre></div>
-        <div className="card"><h2>Entrada (replay)</h2><pre>{JSON.stringify(input, null, 2)}</pre></div>
+        <div className="card"><h2>Dados técnicos da decisão</h2><pre>{JSON.stringify({ signals: r.signals, bucket: r.bucket, effectivePct: r.effectivePct, ledger: r.obs, reason: r.reason }, null, 2)}</pre></div>
+        <div className="card"><h2>Dados recebidos na visita</h2><pre>{JSON.stringify(input, null, 2)}</pre></div>
       </div>
       {joined && (
         <div className="card">
-          <h2>Mesmo rcid ({r.rcid})</h2>
-          <p className="muted">{joined.decisions.length} decisão(ões) do edge e {joined.beacons.length} beacon(s) do snippet carregam este id.</p>
+          <h2>Mesma jornada (rcid {r.rcid})</h2>
+          <p className="muted">{joined.decisions.length} visita(s) e {joined.beacons.length} aviso(s) do código têm este mesmo código de rastreio.</p>
           {joined.beacons.length > 0 && <pre>{JSON.stringify(joined.beacons, null, 2)}</pre>}
         </div>
       )}

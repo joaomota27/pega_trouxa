@@ -1,9 +1,10 @@
-import { beaconTotals, cloneInventory, ledgerHealth, overviewByHour, overviewTotals, recoveredTotals } from '@desvio/db';
-import { Stat, PageHead, fmtDate, fmtInt } from '@/components/ui';
+import Link from 'next/link';
+import { beaconTotals, cloneInventory, getSettings, ledgerHealth, listDomains, overviewByHour, overviewTotals, pendingChanges, recoveredTotals } from '@desvio/db';
+import { Stat, PageHead, Help, fmtDate, fmtInt } from '@/components/ui';
 import { sql } from '@/lib/db';
 import { requireUser } from '@/lib/session';
 
-export const metadata = { title: 'Visão geral' };
+export const metadata = { title: 'Início' };
 export const dynamic = 'force-dynamic';
 
 const HOUR = 3_600_000;
@@ -13,14 +14,27 @@ export default async function OverviewPage() {
   const q = sql();
   const to = new Date(Math.ceil(Date.now() / HOUR) * HOUR);
   const from = new Date(to.getTime() - 24 * HOUR);
-  const [totals, beacons, series, clones, recovered, ledger] = await Promise.all([
+  const [totals, beacons, series, clones, recovered, ledger, domains, settings, pend] = await Promise.all([
     overviewTotals(q, from, to),
     beaconTotals(q, from, to),
     overviewByHour(q, from, to),
     cloneInventory(q, from),
     recoveredTotals(q, from, to),
     ledgerHealth(q),
+    listDomains(q),
+    getSettings(q),
+    pendingChanges(q),
   ]);
+
+  const alloc = (settings['allocation'] ?? {}) as { globalPct?: number };
+  const steps: Array<{ done: boolean; what: string; why: string; href: string; cta: string }> = [
+    { done: domains.length > 0, what: 'Cadastre o seu site', why: 'Diga ao sistema quais endereços são seus. Quem abrir a página em qualquer outro endereço é tratado como cópia.', href: '/dominios', cta: 'Cadastrar site' },
+    { done: typeof settings['recoveryUrl'] === 'string' && settings['recoveryUrl'] !== '', what: 'Diga para onde mandar quem estiver numa cópia', why: 'É a página que recebe de volta os visitantes que estão em cópias do seu site.', href: '/dominios', cta: 'Definir página' },
+    { done: pend.activeVersion !== null, what: 'Publique', why: 'Nada vale no ar enquanto você não publicar. É o botão que liga tudo.', href: '/publicar', cta: 'Publicar' },
+    { done: beacons.beacons > 0, what: 'Cole o código nas suas páginas', why: 'O código vai dentro da página e avisa quando alguém abre uma cópia. Marcamos como feito quando o primeiro aviso chegar.', href: '/dominios', cta: 'Pegar o código' },
+    { done: (alloc.globalPct ?? 0) > 0, what: 'Escolha quanto desviar', why: 'Começa em 0%: ninguém é desviado ainda. Suba aos poucos.', href: '/alocacao', cta: 'Escolher' },
+  ];
+  const left = steps.filter((x) => !x.done).length;
 
   const byHour = new Map(series.map((r) => [new Date(r.hour).getTime(), r]));
   const buckets = Array.from({ length: 24 }, (_, i) => {
@@ -32,37 +46,59 @@ export default async function OverviewPage() {
 
   return (
     <>
-      <PageHead title="Visão geral" sub="Últimas 24 horas, horário de Brasília." />
+      <PageHead title="Início" sub="Resumo das últimas 24 horas, horário de Brasília." />
+      <Help title="O que este painel faz?">
+        <p>
+          Às vezes alguém copia a sua página e a coloca em outro endereço. Este sistema percebe quando isso acontece e traz de volta uma parte desses visitantes para o seu site de verdade.
+        </p>
+        <p>
+          Os robôs dos anúncios (Meta, Google, TikTok) sempre veem a sua página completa. O sistema nunca esconde nada deles.
+        </p>
+      </Help>
+      <div className="card">
+        <h2>{left === 0 ? 'Tudo configurado' : `Comece aqui: faltam ${left} passo(s)`}</h2>
+        <ol className="todo">
+          {steps.map((x, i) => (
+            <li key={x.what} className={x.done ? 'done' : ''}>
+              <span className="dot" aria-hidden>{x.done ? '✓' : i + 1}</span>
+              <div>
+                <div className="what">{x.what}</div>
+                {!x.done && <div className="why">{x.why} <Link href={x.href}>{x.cta} →</Link></div>}
+              </div>
+            </li>
+          ))}
+        </ol>
+      </div>
       {ledger.alert && (
         <div className="banner err" role="alert" data-testid="ledger-alert">
           <span>
-            <b>Ledger instável:</b> {ledger.errors} de {ledger.total} decisões ({(ledger.rate * 100).toFixed(1)}%) abriram para a página completa por
-            falha do ledger nos últimos {ledger.windowMin} min (limiar 1%). Enquanto durar, a alocação e o 1º hit não funcionam e nada é encaminhado.
-            Confira o Upstash e o filtro <a href="/log?reason=ledger_error">ledger_error</a> no log.
+            <b>A memória de visitantes está falhando:</b> {ledger.errors} de {ledger.total} visitas ({(ledger.rate * 100).toFixed(1)}%) receberam a página completa
+            por segurança nos últimos {ledger.windowMin} min. Enquanto durar, ninguém é desviado. Confira a conta do Upstash e veja{' '}
+            <a href="/log?reason=ledger_error">as visitas afetadas</a>.
           </span>
         </div>
       )}
       <div className="cards">
-        <Stat label="Requisições" value={fmtInt(totals.requests)} hint={`${fmtInt(totals.clone)} vindas de clone`} />
-        <Stat label="Visitantes" value={fmtInt(totals.visitors)} hint="fingerprints distintos" />
-        <Stat label="Score médio" value={totals.avg_score.toFixed(1)} hint="0 a 100" />
-        <Stat label="Encaminhadas" value={fmtInt(totals.redirected)} hint={`${pct(totals.redirected, totals.requests)} das requisições`} />
-        <Stat label="Bloqueadas (IA)" value={fmtInt(totals.blocked)} />
-        <Stat label="Rate limit" value={fmtInt(totals.rate_limited)} />
-        <Stat label="Beacons de clone" value={fmtInt(beacons.beacons)} hint={`${fmtInt(beacons.hosts)} domínio(s) · ${fmtInt(beacons.stale)} de snippet antigo`} />
-        <Stat label="Recuperados do clone" value={fmtInt(recovered.recovered)} hint={`rcid distinto com beacon de redirect · ${fmtInt(recovered.arrivals)} chegadas brutas`} />
-        <Stat label={`Ledger (${ledger.windowMin} min)`} value={ledger.total === 0 ? '—' : `${(ledger.rate * 100).toFixed(1)}%`} hint={`${fmtInt(ledger.errors)} falha(s) em ${fmtInt(ledger.total)} decisões`} />
-        <Stat label="Variante reduzida" value={fmtInt(totals.reduced)} hint="servida pela origem; REDUZIDA com 'servida' no log = origem sem variante" />
+        <Stat label="Visitas" value={fmtInt(totals.requests)} hint={`${fmtInt(totals.clone)} em cópias do seu site`} />
+        <Stat label="Pessoas diferentes" value={fmtInt(totals.visitors)} hint="visitantes únicos" />
+        <Stat label="Desviados" value={fmtInt(totals.redirected)} hint={`${pct(totals.redirected, totals.requests)} das visitas foram mandadas de volta`} />
+        <Stat label="Recuperados" value={fmtInt(recovered.recovered)} hint={`visitantes de cópias que chegaram ao seu site (${fmtInt(recovered.arrivals)} chegadas)`} />
+        <Stat label="Cópias detectadas" value={fmtInt(beacons.hosts)} hint={`${fmtInt(beacons.beacons)} aviso(s) do código · ${fmtInt(beacons.stale)} de versão antiga`} />
+        <Stat label="Chance média de robô" value={totals.avg_score.toFixed(1)} hint="de 0 (pessoa) a 100 (robô)" />
+        <Stat label="Robôs de IA barrados" value={fmtInt(totals.blocked)} />
+        <Stat label="Acessos freados" value={fmtInt(totals.rate_limited)} hint="quem parecia robô e passou do limite" />
+        <Stat label="Versão reduzida" value={fmtInt(totals.reduced)} hint="visitas que receberam a versão reduzida da página" />
+        <Stat label="Falhas da memória" value={ledger.total === 0 ? '—' : `${(ledger.rate * 100).toFixed(1)}%`} hint={`${fmtInt(ledger.errors)} falha(s) em ${fmtInt(ledger.total)} visitas (${ledger.windowMin} min)`} />
       </div>
 
       <div className="card">
-        <h2>Requisições por hora</h2>
-        <div className="bars" role="img" aria-label="Requisições por hora nas últimas 24 horas">
+        <h2>Visitas por hora</h2>
+        <div className="bars" role="img" aria-label="Visitas por hora nas últimas 24 horas">
           {buckets.map(({ t, row }) => {
             const total = row?.requests ?? 0;
             const redirected = row?.redirected ?? 0;
             return (
-              <div key={t} title={`${fmtDate(new Date(t))}: ${total} req, ${redirected} encaminhadas`}>
+              <div key={t} title={`${fmtDate(new Date(t))}: ${total} visitas, ${redirected} desviadas`}>
                 <span className="r" style={{ height: `${(redirected / max) * 100}%` }} />
                 <span style={{ height: `${((total - redirected) / max) * 100}%` }} />
               </div>
@@ -70,21 +106,21 @@ export default async function OverviewPage() {
           })}
         </div>
         <div className="legend">
-          <span><i style={{ background: '#2e6f65' }} />servidas, bloqueadas e limitadas</span>
-          <span><i style={{ background: 'var(--warn)' }} />encaminhadas</span>
-          <span className="mono" style={{ marginLeft: 'auto' }}>pico: {fmtInt(max)} req/h</span>
+          <span><i style={{ background: '#2e6f65' }} />página completa, bloqueadas e freadas</span>
+          <span><i style={{ background: 'var(--warn)' }} />desviadas</span>
+          <span className="mono" style={{ marginLeft: 'auto' }}>pico: {fmtInt(max)} visitas/h</span>
         </div>
       </div>
 
       <div className="card">
-        <h2>Clones detectados</h2>
+        <h2>Cópias do seu site encontradas</h2>
         {clones.length === 0 ? (
-          <p className="muted">Nenhum beacon de clone nas últimas 24 horas.</p>
+          <p className="muted">Nenhuma cópia detectada nas últimas 24 horas. Isso é bom, ou o código ainda não foi colado nas suas páginas.</p>
         ) : (
           <div className="tablewrap">
             <table>
               <thead>
-                <tr><th>Domínio</th><th>Beacons</th><th>Visitantes</th><th>Snippet antigo</th><th>Primeiro</th><th>Último</th></tr>
+                <tr><th>Endereço da cópia</th><th>Avisos</th><th>Visitantes</th><th>Código antigo</th><th>Primeira vez</th><th>Última vez</th></tr>
               </thead>
               <tbody>
                 {clones.slice(0, 10).map((c) => (

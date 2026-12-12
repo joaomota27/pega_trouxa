@@ -9,6 +9,8 @@ export interface RuleView {
   id: string;
   name: string;
   condition: string;
+  text: string;
+  actionText: string;
   action: string;
   status: 'draft' | 'dry_run' | 'active';
   dryRunMatched: number | null;
@@ -63,14 +65,14 @@ export function RulesTable({ initial, editable }: { initial: RuleView[]; editabl
     persist(next);
   };
 
-  if (rows.length === 0) return <p className="muted">Nenhuma regra ainda.</p>;
+  if (rows.length === 0) return <p className="muted">Você ainda não criou nenhuma regra. Tudo bem: sem regras, vale só o que está em “Quanto desviar”.</p>;
   return (
     <>
       {msg && <p className="status err">{msg}</p>}
       <div className="tablewrap">
         <table>
           <thead>
-            <tr><th /><th>#</th><th>Regra</th><th>Condição</th><th>Ação</th><th>Estado</th><th>Dry-run</th>{editable && <th />}</tr>
+            <tr><th /><th>Ordem</th><th>Nome</th><th>O que ela faz</th><th>Situação</th><th>Teste com visitas reais</th>{editable && <th />}</tr>
           </thead>
           <tbody>
             {rows.map((r, i) => (
@@ -86,7 +88,7 @@ export function RulesTable({ initial, editable }: { initial: RuleView[]; editabl
                 <td className="drag">
                   {editable && (
                     <>
-                      <span title="Arraste para reordenar" aria-hidden>⋮⋮</span>
+                      <span title="Arraste para mudar a ordem" aria-hidden>⋮⋮</span>
                       <button type="button" className="mv" aria-label={`Subir "${r.name}"`} disabled={i === 0} onClick={() => move(r.id, -1)}>↑</button>
                       <button type="button" className="mv" aria-label={`Descer "${r.name}"`} disabled={i === rows.length - 1} onClick={() => move(r.id, 1)}>↓</button>
                     </>
@@ -94,21 +96,20 @@ export function RulesTable({ initial, editable }: { initial: RuleView[]; editabl
                 </td>
                 <td>{i + 1}</td>
                 <td><b>{r.name}</b></td>
-                <td className="mono">{r.condition}</td>
-                <td><Badge kind={r.action} /></td>
-                <td><Badge kind={r.status}>{r.status === 'dry_run' ? 'dry-run feito' : r.status === 'active' ? 'ativa' : 'rascunho'}</Badge></td>
-                <td className="muted">{r.dryRunAt ? `${r.dryRunMatched} casos · ${fmtDate(r.dryRunAt)}` : '—'}</td>
+                <td title={r.condition}>{r.text}: <b>{r.actionText}</b></td>
+                <td><Badge kind={r.status}>{r.status === 'dry_run' ? 'testada, pronta para ligar' : r.status === 'active' ? 'ligada' : 'rascunho'}</Badge></td>
+                <td className="muted">{r.dryRunAt ? `valeria em ${r.dryRunMatched} visita(s) · ${fmtDate(r.dryRunAt)}` : 'ainda não testada'}</td>
                 {editable && (
                   <td>
                     <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
                       <ActionForm action={dryRunAction}>
                         <input type="hidden" name="id" value={r.id} />
-                        <SubmitButton variant="plain" small>Dry-run</SubmitButton>
+                        <SubmitButton variant="plain" small>Testar</SubmitButton>
                       </ActionForm>
                       {r.status !== 'active' && (
                         <ActionForm action={activateAction}>
                           <input type="hidden" name="id" value={r.id} />
-                          <SubmitButton small>Ativar</SubmitButton>
+                          <SubmitButton small>Ligar</SubmitButton>
                         </ActionForm>
                       )}
                       <ActionForm action={deleteRuleAction}>

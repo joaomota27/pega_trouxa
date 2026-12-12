@@ -8,7 +8,10 @@ import { TRAFFIC_ORIGINS } from './traffic-origin';
  * parâmetros da URL; não é o `origin` own/clone do registro.
  * `score` existe porque o pipeline calcula o score ANTES das regras.
  */
-export const RULE_FIELDS = ['country', 'asn', 'host', 'path', 'score', 'origin'] as const;
+export const RULE_FIELDS = ['country', 'asn', 'host', 'path', 'score', 'origin', 'device'] as const;
+/** Tipo de aparelho do visitante, pelo User-Agent e Client Hints (tablet sem "Mobile" no UA conta como desktop). */
+export const DEVICES = ['desktop', 'mobile'] as const;
+export type Device = (typeof DEVICES)[number];
 export type RuleField = (typeof RULE_FIELDS)[number];
 
 export const RULE_OPS = ['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'contains', 'exists', 'missing'] as const;
@@ -45,6 +48,7 @@ export const FIELD_OPS: Readonly<Record<RuleField, readonly RuleOp[]>> = {
   path: ['eq', 'neq', 'in', 'contains'],
   score: ['eq', 'neq', 'in', 'gt', 'gte', 'lt', 'lte'],
   origin: ['eq', 'neq', 'in'],
+  device: ['eq', 'neq', 'in'],
 };
 const NUMERIC_FIELDS: ReadonlySet<RuleField> = new Set<RuleField>(['asn', 'score']);
 
@@ -81,7 +85,13 @@ function parseLeaf(o: Record<string, unknown>): Condition {
   } else if (!okScalar(value)) {
     throw new ConditionError(`o campo ${f} compara com ${what}`);
   }
-  for (const v of Array.isArray(value) ? value : [value]) checkOrigin(v);
+  const checkDevice = (v: unknown) => {
+    if (f === 'device' && !(DEVICES as readonly unknown[]).includes(v)) throw new ConditionError(`device: valores válidos ${DEVICES.join(', ')}`);
+  };
+  for (const v of Array.isArray(value) ? value : [value]) {
+    checkOrigin(v);
+    checkDevice(v);
+  }
   return { field: f, op: op as Exclude<RuleOp, 'exists' | 'missing'>, value: value as Scalar | Scalar[] };
 }
 

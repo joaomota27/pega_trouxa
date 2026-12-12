@@ -159,6 +159,21 @@ describe('dry-run real', () => {
     expect((await listRules(q))[0]).toMatchObject({ status: 'active', dry_run_matched: 1 });
   });
 
+  it('dry-run por aparelho: lê o User-Agent guardado no input', async () => {
+    const mk = (id: string, headers: Record<string, string>) =>
+      q.query(
+        `insert into decision_log (ts, request_id, host, path, fp, score, decision, reason, rule, origin, action, status,
+           policy_action, input_hash, config_version, input, record)
+         values (now(), $1, 'clone.io', '/', 'fp', 0, 'COMPLETA', 'first_hit', 'r', 'clone', 'served', 200, 'allow', 'h', 'v', $2::jsonb, '{}')`,
+        [id, JSON.stringify({ headers })],
+      );
+    await mk('d1', { 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148 Safari/604.1' });
+    await mk('d2', { 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15' });
+    await mk('d3', {});
+    const r = await createRule(q, ACTOR, { name: 'cel', condition: { field: 'device', op: 'eq', value: 'mobile' }, action: 'ENCAMINHAR' });
+    expect(await dryRunRule(q, ACTOR, r.id)).toEqual({ matched: 1, total: 3, windowHours: 24 });
+  });
+
   it('condição inválida nem entra no banco', async () => {
     await expect(createRule(q, ACTOR, { name: 'x', condition: { field: 'ip', op: 'eq', value: 1 }, action: 'COMPLETA' })).rejects.toThrow();
     expect(await listRules(q)).toHaveLength(0);

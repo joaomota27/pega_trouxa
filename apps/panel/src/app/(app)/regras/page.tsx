@@ -1,12 +1,28 @@
 import { listDomains, listRules, pendingChanges, ruleDiscards } from '@desvio/db';
 import { RuleBuilder } from '@/components/RuleBuilder';
-import { PageHead } from '@/components/ui';
+import { Help, PageHead } from '@/components/ui';
+import { actionText, describeCondition } from '@/lib/words';
 import { sql } from '@/lib/db';
 import { requireUser } from '@/lib/session';
 import { createRuleAction } from './actions';
 import { RulesTable, type RuleView } from './RulesTable';
 
-export const metadata = { title: 'Regras' };
+export const metadata = { title: 'Regras especiais' };
+
+const regionNames = (() => {
+  try {
+    return new Intl.DisplayNames(['pt-BR'], { type: 'region' });
+  } catch {
+    return null;
+  }
+})();
+const countryName = (code: string): string | undefined => {
+  try {
+    return regionNames?.of(code) ?? undefined;
+  } catch {
+    return undefined;
+  }
+};
 export const dynamic = 'force-dynamic';
 
 export default async function RulesPage() {
@@ -18,6 +34,8 @@ export default async function RulesPage() {
     id: r.id,
     name: r.name,
     condition: JSON.stringify(r.condition),
+    text: `Quando ${describeCondition(r.condition, countryName)}`,
+    actionText: actionText(r.action),
     action: r.action,
     status: r.status,
     dryRunMatched: r.dry_run_matched,
@@ -25,23 +43,21 @@ export default async function RulesPage() {
   }));
   return (
     <>
-      <PageHead title="Regras" sub="Ordem importa: a primeira que casar decide. Nenhuma regra ativa sem dry-run." />
+      <PageHead title="Regras especiais" sub="Casos em que você quer um tratamento diferente do padrão. Opcional: sem regras, vale só o que está em “Quanto desviar”." />
+      <Help title="Como funcionam as regras (leia uma vez)">
+        <p>Uma regra é uma frase do tipo: <b>“Quando o visitante for do Brasil E vier do Meta, então desvie”</b>. Você monta escolhendo nas listas, sem digitar código.</p>
+        <p>Siga estes passos: <b>1)</b> crie a regra abaixo, <b>2)</b> clique em <b>Testar</b> para ver em quantas visitas reais das últimas 24 h ela teria valido, <b>3)</b> clique em <b>Ligar</b> e <b>4)</b> vá em <b>Publicar</b>. Só vale no ar depois disso.</p>
+        <p>Se mais de uma regra servir para a mesma visita, <b>a de cima ganha</b>. Mude a ordem com as setas.</p>
+        <p>Regras <b>nunca</b> mudam o que robôs de anúncios e robôs de IA veem. Em cópias do seu site, uma regra só vale a partir da segunda visita da pessoa; no seu próprio site vale desde a primeira, e “desviar” ali vira página completa.</p>
+      </Help>
       {pending.error && (
-        <div className="banner err"><span>Publicação bloqueada: {pending.error}</span></div>
+        <div className="banner err"><span>Ainda não dá para publicar: {pending.error}</span></div>
       )}
       <div className={disc.discarded.length > 0 ? 'banner err' : 'banner info'} data-testid="rule-discards">
         <span>
           {disc.version === null
-            ? 'Nenhuma configuração publicada ainda.'
-            : <>Config ativa <code>{disc.version}</code>: <b>{disc.loaded}</b> de {disc.total} regra(s) carregada(s) pelo parser do edge,{' '}
-                <b>{disc.discarded.length}</b> descartada(s){disc.discarded.length > 0 ? `: ${disc.discarded.join(' · ')}` : ''}. (Calculado sobre o snapshot publicado; não confirma o que um edge real carregou.)</>}
-        </span>
-      </div>
-      <div className="banner info">
-        <span>
-          Regra ativa vale no edge <b>depois de publicar</b>. Em tráfego de <b>clone</b> só no <b>retorno</b> do fingerprint (o 1º hit é sempre completo); no <b>seu próprio site</b> vale já no 1º hit, e ENCAMINHAR ali vira página completa.
-          Bloqueio de IA e allowlist vêm antes e nunca são alteradas. Regra que casa isenta do rate limit. Pausar a alocação vale também contra ENCAMINHAR. REDUZIDA pede a variante à origem (configure em Domínios) e só existe por regra; sem variante configurada vira página completa.
-          Campos: só dados da requisição (país, ASN, host, caminho, score, origem do tráfego: meta, google, tiktok, outros).
+            ? 'Nada foi publicado ainda.'
+            : <>No ar agora: <b>{disc.loaded}</b> de {disc.total} regra(s) em uso{disc.discarded.length > 0 ? <>, <b>{disc.discarded.length}</b> descartada(s): {disc.discarded.join(' · ')}</> : ', nenhuma descartada'}.</>}
         </span>
       </div>
       <div className="card">
@@ -49,7 +65,7 @@ export default async function RulesPage() {
       </div>
       {admin && (
         <div className="card">
-          <h2>Nova regra</h2>
+          <h2>Criar uma regra</h2>
           <RuleBuilder action={createRuleAction} domains={domains.map((d) => d.host)} />
         </div>
       )}

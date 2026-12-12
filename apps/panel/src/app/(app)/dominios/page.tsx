@@ -1,14 +1,14 @@
 import { buildSnippet } from '@desvio/snippet/src/build';
 import { getSettings, listDomains } from '@desvio/db';
 import { ActionForm, SubmitButton } from '@/components/ActionForm';
-import { PageHead, Badge } from '@/components/ui';
+import { PageHead, Badge, Help } from '@/components/ui';
 import { sql } from '@/lib/db';
 import { env } from '@/lib/env';
 import { messageOf } from '@/lib/form';
 import { requireUser } from '@/lib/session';
 import { addDomainAction, removeDomainAction, saveRecoveryAction, saveSnippetAction, saveVariantAction, toggleDomainAction } from './actions';
 
-export const metadata = { title: 'Domínios e snippet' };
+export const metadata = { title: 'Meus sites e código' };
 export const dynamic = 'force-dynamic';
 
 export default async function DomainsPage() {
@@ -25,9 +25,9 @@ export default async function DomainsPage() {
   let snippet: { tag: string; bytes: number } | null = null;
   let snippetError: string | null = null;
   const edge = env.edgeUrl();
-  if (!edge) snippetError = 'Defina EDGE_URL (origem pública do edge, https://…) para gerar o snippet.';
-  else if (!recoveryUrl) snippetError = 'Defina o destino de recuperação abaixo.';
-  else if (!domains.some((d) => d.enabled)) snippetError = 'Cadastre ao menos um domínio próprio ativo.';
+  if (!edge) snippetError = 'Falta uma configuração do servidor (EDGE_URL). Peça a quem instalou o sistema para preencher.';
+  else if (!recoveryUrl) snippetError = 'Preencha a página de recuperação no passo 2.';
+  else if (!domains.some((d) => d.enabled)) snippetError = 'Cadastre ao menos um site ativo no passo 1.';
   else {
     try {
       const go = new URL(recoveryUrl);
@@ -42,32 +42,36 @@ export default async function DomainsPage() {
 
   return (
     <>
-      <PageHead title="Domínios e snippet" sub="Seus domínios, o destino de recuperação e o código que vai dentro da página." />
+      <PageHead title="Meus sites e código" sub="Cadastre seus sites, diga para onde levar quem está numa cópia e pegue o código para colar." />
+      <Help title="Como funciona (leia uma vez)">
+        <p>Para trazer visitantes de volta, faça 3 coisas, nesta ordem: <b>1)</b> cadastre o endereço do seu site, <b>2)</b> diga qual página recebe quem está numa cópia e <b>3)</b> cole um pequeno código na sua página. Depois clique em <b>Publicar</b>.</p>
+        <p>O código só age quando a sua página é aberta em um endereço que não é o seu. No seu site de verdade ele não faz nada.</p>
+      </Help>
 
       <div className="card">
-        <h2>Domínios próprios</h2>
-        <p className="muted">Subdomínios valem automaticamente. <code>www.</code>, porta e maiúsculas são ignorados.</p>
+        <h2>1. Seus sites</h2>
+        <p className="muted">Cole o <b>link do seu site</b>, do jeito que está no navegador (pode ser com <code>https://</code> e com página no final, ex.: <code>https://meusite.com.br/oferta</code>). O painel pega o endereço sozinho e já vale para o site inteiro e para todos os subdomínios (<code>www.</code>, <code>loja.</code>…). Ao cadastrar, ele também liga o site ao sistema na Cloudflare.</p>
         {domains.length > 0 && (
           <div className="tablewrap">
             <table>
-              <thead><tr><th>Domínio</th><th>Descrição</th><th>Estado</th>{admin && <th />}</tr></thead>
+              <thead><tr><th>Site</th><th>Anotação</th><th>Situação</th>{admin && <th />}</tr></thead>
               <tbody>
                 {domains.map((d) => (
                   <tr key={d.id}>
-                    <td className="mono">{d.host}</td>
+                    <td><span className="mono">{d.host}</span> <span className="muted">e todos os subdomínios</span></td>
                     <td className="muted">{d.label ?? '—'}</td>
-                    <td><Badge kind={d.enabled ? 'active' : 'draft'}>{d.enabled ? 'ativo' : 'desativado'}</Badge></td>
+                    <td><Badge kind={d.enabled ? 'active' : 'draft'}>{d.enabled ? 'ativo' : 'desligado'}</Badge></td>
                     {admin && (
                       <td>
                         <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
                           <ActionForm action={toggleDomainAction}>
                             <input type="hidden" name="host" value={d.host} />
                             <input type="hidden" name="enabled" value={String(!d.enabled)} />
-                            <SubmitButton variant="plain" small>{d.enabled ? 'Desativar' : 'Ativar'}</SubmitButton>
+                            <SubmitButton variant="plain" small>{d.enabled ? 'Desligar' : 'Ligar'}</SubmitButton>
                           </ActionForm>
                           <ActionForm action={removeDomainAction}>
                             <input type="hidden" name="host" value={d.host} />
-                            <SubmitButton variant="danger" small confirm={`Remover ${d.host}? Tráfego nele passa a ser tratado como clone.`}>Remover</SubmitButton>
+                            <SubmitButton variant="danger" small confirm={`Remover ${d.host}? Quem acessar esse endereço passa a ser tratado como cópia.`}>Remover</SubmitButton>
                           </ActionForm>
                         </div>
                       </td>
@@ -81,8 +85,8 @@ export default async function DomainsPage() {
         {admin && (
           <ActionForm action={addDomainAction}>
             <div className="row" style={{ marginTop: 14 }}>
-              <div className="field"><label htmlFor="host">Domínio</label><input id="host" name="host" type="text" placeholder="meusite.com.br" required /></div>
-              <div className="field"><label htmlFor="label">Descrição (opcional)</label><input id="label" name="label" type="text" /></div>
+              <div className="field"><label htmlFor="host">Link do seu site</label><input id="host" name="host" type="text" placeholder="https://meusite.com.br" required /></div>
+              <div className="field"><label htmlFor="label">Anotação (opcional)</label><input id="label" name="label" type="text" /></div>
               <SubmitButton>Adicionar</SubmitButton>
             </div>
           </ActionForm>
@@ -90,8 +94,8 @@ export default async function DomainsPage() {
       </div>
 
       <div className="card">
-        <h2>Destino de recuperação</h2>
-        <p className="muted">Para onde o tráfego recuperado vai (302 no edge, ou redirect do snippet no clone). Só https; os parâmetros de campanha e o <code>rcid</code> são acrescentados.</p>
+        <h2>2. Para onde levar quem está numa cópia</h2>
+        <p className="muted">Cole o endereço completo da página que recebe os visitantes de volta (precisa começar com <code>https://</code>). Os dados da campanha (utm, fbclid…) vão junto, para você continuar medindo.</p>
         <ActionForm action={saveRecoveryAction}>
           <div className="row">
             <div className="field" style={{ flex: 3 }}><input name="recoveryUrl" type="text" defaultValue={recoveryUrl} placeholder="https://rec.meusite.com.br/lp" disabled={!admin} /></div>
@@ -101,42 +105,40 @@ export default async function DomainsPage() {
       </div>
 
       <div className="card">
-        <h2>Variante reduzida (REDUZIDA)</h2>
+        <h2>Opcional: versão reduzida da página</h2>
         <p className="muted">
-          Como o edge pede à <b>sua origem</b> a mesma página sem a camada comercial (headline e ângulo preservados): ele acrescenta{' '}
-          <code>?{variant?.param || 'dv'}={variant?.value || 'r'}</code> à requisição que faz à origem (nunca um header). A origem precisa responder 200 com HTML;
-          senão o visitante recebe a página completa. Só uma <b>regra</b> com ação REDUZIDA usa isto, e nunca no 1º hit, no domínio próprio, em plataforma de anúncio nem em crawler de IA.
-          Os dois campos vazios desligam a variante.
+          Use só se o seu site souber mostrar uma versão mais simples da mesma página (sem a parte comercial). Quando uma <b>regra</b> pedir a versão reduzida, o sistema abre o seu site com{' '}
+          <code>?{variant?.param || 'dv'}={variant?.value || 'r'}</code> no final do endereço, e o seu site decide o que mostrar. Se o seu site não responder com uma página normal, o visitante vê a página completa.
+          Nunca vale na primeira visita, no seu próprio site, para robôs de anúncio nem para robôs de IA. Deixe os dois campos vazios para desligar.
         </p>
         <ActionForm action={saveVariantAction}>
           <div className="row">
-            <div className="field"><label htmlFor="param">Parâmetro</label><input id="param" name="param" type="text" defaultValue={variant?.param ?? ''} placeholder="dv" disabled={!admin} /></div>
-            <div className="field"><label htmlFor="value">Valor</label><input id="value" name="value" type="text" defaultValue={variant?.value ?? ''} placeholder="r" disabled={!admin} /></div>
+            <div className="field"><label htmlFor="param">Nome (parte antes do =)</label><input id="param" name="param" type="text" defaultValue={variant?.param ?? ''} placeholder="dv" disabled={!admin} /></div>
+            <div className="field"><label htmlFor="value">Valor (parte depois do =)</label><input id="value" name="value" type="text" defaultValue={variant?.value ?? ''} placeholder="r" disabled={!admin} /></div>
             {admin && <SubmitButton>Salvar</SubmitButton>}
           </div>
         </ActionForm>
       </div>
 
       <div className="card">
-        <h2>Snippet de domain lock</h2>
+        <h2>3. Código para colar na sua página</h2>
         <p className="muted">
-          Cole no <code>&lt;head&gt;</code> da sua página. Roda só quando ela é aberta fora dos seus domínios: no primeiro carregamento só avisa o edge; a partir do segundo, redireciona a fração <b>PCT</b> dos visitantes.
-          O percentual vai <b>embutido no código</b>: cópias já feitas mantêm o valor da época. Mudar aqui só vale para quem reinstalar o snippet.
+          Copie o código abaixo e cole dentro do <code>&lt;head&gt;</code> da sua página. Ele não muda nada para o seu público: só age em cópias. Na primeira visita a uma cópia ele apenas avisa o sistema; da segunda em diante, manda parte dos visitantes de volta.
         </p>
         <ActionForm action={saveSnippetAction}>
           <div className="row">
-            <div className="field"><label htmlFor="snippetPct">PCT (0-100)</label><input id="snippetPct" name="snippetPct" type="number" min={0} max={100} defaultValue={pct} disabled={!admin} /></div>
-            <div className="field"><label htmlFor="snippetCurrentVersion">Versão atual do snippet</label><input id="snippetCurrentVersion" name="snippetCurrentVersion" type="number" min={1} defaultValue={cur} disabled={!admin} /></div>
-            <div className="field"><label htmlFor="snippetMinVersion">Versão mínima aceita</label><input id="snippetMinVersion" name="snippetMinVersion" type="number" min={0} defaultValue={min} disabled={!admin} /></div>
+            <div className="field"><label htmlFor="snippetPct">% desviado pelo código (0 a 100)</label><input id="snippetPct" name="snippetPct" type="number" min={0} max={100} defaultValue={pct} disabled={!admin} /></div>
+            <div className="field"><label htmlFor="snippetCurrentVersion">Versão atual do código</label><input id="snippetCurrentVersion" name="snippetCurrentVersion" type="number" min={1} defaultValue={cur} disabled={!admin} /></div>
+            <div className="field"><label htmlFor="snippetMinVersion">Versão mais antiga aceita</label><input id="snippetMinVersion" name="snippetMinVersion" type="number" min={0} defaultValue={min} disabled={!admin} /></div>
             {admin && <SubmitButton>Salvar</SubmitButton>}
           </div>
-          <p className="hint">Beacons abaixo da mínima são rejeitados (revogação). Entre a mínima e a atual entram como &quot;snippet antigo&quot;, sem junção por rcid.</p>
+          <p className="hint"><b>Atenção:</b> a porcentagem fica gravada dentro do código. Cópias que já pegaram o código mantêm o valor antigo; mudar aqui só vale para quem colar o código de novo. Só mexa nas versões se souber o que está fazendo: avisos de versões abaixo da mais antiga aceita são ignorados.</p>
         </ActionForm>
         {snippetError && <div className="banner info" style={{ marginTop: 14 }}><span>{snippetError}</span></div>}
         {snippet && (
           <div style={{ marginTop: 14 }}>
-            <p className="muted">{snippet.bytes} bytes · versão {cur} · PCT {pct}% (valores salvos, não os do formulário acima)</p>
-            <textarea readOnly rows={7} value={snippet.tag} aria-label="Snippet" />
+            <p className="muted">{snippet.bytes} bytes · versão {cur} · {pct}% (valores já salvos, não os digitados acima)</p>
+            <textarea readOnly rows={7} value={snippet.tag} aria-label="Código para colar na página" />
           </div>
         )}
       </div>

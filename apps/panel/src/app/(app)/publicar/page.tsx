@@ -1,16 +1,15 @@
 import { listAudit, pendingChanges } from '@desvio/db';
 import { ActionForm, SubmitButton } from '@/components/ActionForm';
-import { PageHead, fmtDate } from '@/components/ui';
+import { Help, PageHead, fmtDate } from '@/components/ui';
 import { sql } from '@/lib/db';
 import { env } from '@/lib/env';
 import { requireUser } from '@/lib/session';
 import { resendAction } from './actions';
 import { PublishBox } from './PublishBox';
+import { pathLabel, valueText } from '@/lib/words';
 
 export const metadata = { title: 'Publicar' };
 export const dynamic = 'force-dynamic';
-
-const show = (v: unknown): string => (v === undefined ? '—' : typeof v === 'string' ? v : JSON.stringify(v));
 
 export default async function PublishPage() {
   const user = await requireUser();
@@ -19,31 +18,35 @@ export default async function PublishPage() {
   const admin = user.role === 'admin';
   return (
     <>
-      <PageHead title="Publicar" sub="O edge só enxerga o que foi publicado. Configurar aqui não muda o tráfego até publicar.">
-        <span className="muted mono">ativa: {p.activeVersion ?? 'nenhuma'}</span>
+      <PageHead title="Publicar" sub="Tudo o que você muda no painel só vale no ar depois de publicar.">
+        <span className="muted mono">no ar agora: {p.activeVersion ?? 'nada ainda'}</span>
       </PageHead>
+      <Help>
+        <p>Pense como um rascunho: você mexe nas telas à vontade e nada muda para os visitantes. Quando estiver pronto, volte aqui, confira a lista de mudanças e clique em <b>Publicar</b>. É isso que coloca tudo no ar.</p>
+        <p>Errou? Corrija nas telas e publique de novo.</p>
+      </Help>
 
       {!env.kv() && (
         <div className="banner info">
-          <span>KV do Cloudflare não configurado: publicar grava o snapshot no banco, mas o edge não é atualizado até definir CF_ACCOUNT_ID, CF_KV_NAMESPACE_ID e CF_API_TOKEN.</span>
+          <span>A ligação com a Cloudflare não está configurada: publicar salva aqui, mas não chega ao ar. Peça a quem instalou o sistema para preencher CF_ACCOUNT_ID, CF_KV_NAMESPACE_ID e CF_API_TOKEN.</span>
         </div>
       )}
-      {p.error && <div className="banner err"><span>A configuração atual não pode ser publicada: {p.error}</span></div>}
+      {p.error && <div className="banner err"><span>Ainda não dá para publicar: {p.error}</span></div>}
 
       <div className="card">
-        <h2>Alterações pendentes</h2>
+        <h2>Mudanças esperando para ir ao ar</h2>
         {!p.pending && !p.error ? (
-          <p className="muted">Nenhuma. A versão ativa reflete a configuração atual.</p>
+          <p className="muted">Nenhuma. O que está no ar é igual ao que está no painel.</p>
         ) : (
           <div className="tablewrap">
             <table>
-              <thead><tr><th>Campo</th><th>Antes</th><th>Depois</th></tr></thead>
+              <thead><tr><th>O que mudou</th><th>Estava</th><th>Vai ficar</th></tr></thead>
               <tbody>
                 {p.diff.map((d) => (
                   <tr key={d.path}>
-                    <td className="mono">{d.path}</td>
-                    <td className="mono muted">{show(d.before)}</td>
-                    <td className="mono">{show(d.after)}</td>
+                    <td>{pathLabel(d.path)}</td>
+                    <td className="muted">{valueText(d.path, d.before)}</td>
+                    <td>{valueText(d.path, d.after)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -53,26 +56,26 @@ export default async function PublishPage() {
         {admin && (
           <div className="row" style={{ marginTop: 14, alignItems: 'center' }}>
             <PublishBox
-              diff={p.diff.map((d) => ({ path: d.path, before: show(d.before), after: show(d.after) }))}
+              diff={p.diff.map((d) => ({ path: pathLabel(d.path), before: valueText(d.path, d.before), after: valueText(d.path, d.after) }))}
               error={p.error}
               pending={p.pending}
               activeVersion={p.activeVersion}
               nextVersion={p.nextVersion}
             />
             <ActionForm action={resendAction}>
-              <SubmitButton variant="plain">Reenviar versão ativa ao KV</SubmitButton>
+              <SubmitButton variant="plain">Reenviar o que está no ar</SubmitButton>
             </ActionForm>
           </div>
         )}
       </div>
 
       <div className="card">
-        <h2>Últimas publicações</h2>
+        <h2>Últimas vezes que você publicou</h2>
         {history.length === 0 ? (
           <p className="muted">Nenhuma ainda.</p>
         ) : (
           <table>
-            <thead><tr><th>Quando</th><th>Quem</th><th>Versão</th></tr></thead>
+            <thead><tr><th>Quando</th><th>Quem</th><th>Código da versão</th></tr></thead>
             <tbody>
               {history.map((h) => (
                 <tr key={h.id}>

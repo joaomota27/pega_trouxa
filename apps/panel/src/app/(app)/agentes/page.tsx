@@ -1,30 +1,16 @@
 import { AI_CRAWLERS, DEFAULT_WEIGHTS, PLATFORM_ASNS, PLATFORM_UA, type SignalName } from '@desvio/core';
 import { getSettings } from '@desvio/db';
 import { ActionForm, SubmitButton } from '@/components/ActionForm';
-import { PageHead } from '@/components/ui';
+import { Help, PageHead } from '@/components/ui';
 import { sql } from '@/lib/db';
 import { requireUser } from '@/lib/session';
+import { signalLabel } from '@/lib/words';
 import { saveAgentsAction } from './actions';
 
-export const metadata = { title: 'Agentes' };
+export const metadata = { title: 'Detecção de robôs' };
 export const dynamic = 'force-dynamic';
 
-const LABELS: Record<SignalName, string> = {
-  asn_datacenter: 'ASN de datacenter/cloud',
-  ua_automation: 'UA de automação conhecido',
-  hints_missing: 'Client Hints ausentes (Chromium)',
-  hints_inconsistent: 'Client Hints inconsistentes com o UA',
-  lang_missing: 'Sem Accept-Language',
-  headers_minimal: 'Cabeçalhos mínimos de cliente HTTP',
-  webdriver: 'navigator.webdriver (beacon)',
-  no_plugins: 'Sem plugins (beacon)',
-  no_touch: 'UA móvel sem touch (beacon)',
-  gpu_fail: 'Falha de canvas/WebGL/áudio/fontes (beacon)',
-  tz_mismatch: 'Timezone x IP divergentes (beacon)',
-  lang_mismatch: 'Idioma x Accept-Language divergentes (beacon)',
-  interaction: 'Sem mouse/scroll em 4 s (beacon)',
-  subresources: 'Sem sub-recursos em 2 s (beacon)',
-};
+const LABELS = (n: SignalName): string => signalLabel(n);
 
 export default async function AgentsPage() {
   const user = await requireUser();
@@ -35,60 +21,65 @@ export default async function AgentsPage() {
 
   return (
     <>
-      <PageHead title="Agentes" sub="Score composto de automação (0 a 100) e política para crawlers de IA. Score alto só aplica rate limit: nunca troca o conteúdo e nunca bloqueia." />
+      <PageHead title="Detecção de robôs" sub="O sistema dá a cada visita uma nota de 0 (pessoa) a 100 (robô) e decide o que fazer com robôs de IA." />
+      <Help>
+        <p>A nota soma pistas: se o acesso vem de servidor, se o navegador parece controlado por programa, se ninguém mexeu na página. Nota alta <b>só freia</b> o ritmo de acessos. Nunca bloqueia a pessoa nem muda o que ela vê.</p>
+        <p>Robôs de IA conhecidos (ChatGPT, Claude, etc.) podem ser bloqueados. Robôs de anúncios (Meta, Google, TikTok) <b>nunca</b> são bloqueados e sempre veem a página completa.</p>
+        <p>Os valores padrão já funcionam bem. Mexa só se souber o que quer.</p>
+      </Help>
       <ActionForm action={saveAgentsAction}>
         <div className="grid2">
           <div className="card">
-            <h2>Política e limiares</h2>
+            <h2>Regras gerais</h2>
             <div className="field">
-              <label htmlFor="aiPolicy">Crawler de IA identificado</label>
+              <label htmlFor="aiPolicy">Quando for um robô de IA conhecido</label>
               <select id="aiPolicy" name="aiPolicy" defaultValue={(s['aiPolicy'] as string | undefined) ?? 'block'} disabled={!admin}>
-                <option value="block">bloquear (403)</option>
-                <option value="rate_limit">rate limit (429)</option>
-                <option value="allow">permitir</option>
+                <option value="block">bloquear</option>
+                <option value="rate_limit">frear o ritmo de acessos</option>
+                <option value="allow">deixar passar</option>
               </select>
-              <p className="hint">Roda antes da allowlist. Plataformas de anúncio nunca são bloqueadas por nome.</p>
+              <p className="hint">Vale mesmo para quem está na lista de isentos. Robôs de anúncios nunca são bloqueados.</p>
             </div>
             <div className="field">
-              <label htmlFor="rateLimitAt">Score a partir do qual há rate limit</label>
+              <label htmlFor="rateLimitAt">Nota de robô a partir da qual freamos o acesso (0 a 100)</label>
               <input id="rateLimitAt" name="rateLimitAt" type="number" min={0} max={100} defaultValue={(s['rateLimitAt'] as number | undefined) ?? 70} disabled={!admin} />
             </div>
             <div className="field">
-              <label htmlFor="rateLimitPerMin">Requisições por minuto por fingerprint sob rate limit</label>
+              <label htmlFor="rateLimitPerMin">Acessos por minuto permitidos para quem foi freado</label>
               <input id="rateLimitPerMin" name="rateLimitPerMin" type="number" min={1} defaultValue={(s['rateLimitPerMin'] as number | undefined) ?? 30} disabled={!admin} />
             </div>
             <div className="field">
-              <label htmlFor="datacenterAsns">ASNs de datacenter/cloud</label>
-              <textarea id="datacenterAsns" name="datacenterAsns" defaultValue={(dc ?? []).join(', ')} placeholder="vazio = lista padrão do sistema" disabled={!admin} />
-              <p className="hint">Separe por vírgula ou linha. Lista vazia desliga o sinal.</p>
+              <label htmlFor="datacenterAsns">Redes de servidor e nuvem (ASN)</label>
+              <textarea id="datacenterAsns" name="datacenterAsns" defaultValue={(dc ?? []).join(', ')} placeholder="vazio = usar a lista padrão" disabled={!admin} />
+              <p className="hint">Números separados por vírgula ou linha. Visitas vindas dessas redes ganham nota de robô mais alta.</p>
             </div>
           </div>
 
           <div className="card">
-            <h2>Pesos dos sinais</h2>
-            <p className="muted">Contribuição máxima de cada sinal ao score, de 0 a 100.</p>
+            <h2>Avançado: peso de cada pista</h2>
+            <p className="muted">Quantos pontos (de 0 a 100) cada pista soma à nota de robô. Pode deixar como está.</p>
             {(Object.keys(DEFAULT_WEIGHTS) as SignalName[]).map((n) => (
               <div className="row" key={n} style={{ marginBottom: 8, alignItems: 'center' }}>
-                <label htmlFor={`w_${n}`} style={{ flex: 4, margin: 0, color: 'var(--text)' }}>{LABELS[n]}</label>
+                <label htmlFor={`w_${n}`} style={{ flex: 4, margin: 0, color: 'var(--text)' }}>{LABELS(n)}</label>
                 <input id={`w_${n}`} name={`w_${n}`} type="number" min={0} max={100} defaultValue={overrides[n] ?? DEFAULT_WEIGHTS[n]} style={{ flex: 1, minWidth: 70 }} disabled={!admin} />
               </div>
             ))}
           </div>
         </div>
-        {admin && <SubmitButton>Salvar agentes</SubmitButton>}
+        {admin && <SubmitButton>Salvar</SubmitButton>}
       </ActionForm>
 
       <div className="grid2" style={{ marginTop: 18 }}>
         <div className="card">
-          <h2>Crawlers de IA (fixo no código)</h2>
+          <h2>Robôs de IA bloqueáveis (lista fixa)</h2>
           <p className="mono">{AI_CRAWLERS.map(([n]) => n).join(' · ')}</p>
-          <p className="hint">Bytespider fica de fora: pode ser o revisor do TikTok.</p>
+          <p className="hint">Bytespider não está aqui de propósito: pode ser o revisor de anúncios do TikTok.</p>
         </div>
         <div className="card">
-          <h2>Plataformas de anúncio (fixo no código)</h2>
-          <p className="muted">Sempre página completa, sem score, sem rate limit, sem alocação. Não editável aqui.</p>
+          <h2>Robôs de anúncios protegidos (lista fixa)</h2>
+          <p className="muted">Sempre veem a página completa, sem freio e sem desvio. Esta lista não pode ser editada.</p>
           <p className="mono">{PLATFORM_UA.map((r) => r.source).join(' · ')}</p>
-          <p className="mono muted">ASNs: {PLATFORM_ASNS.map((a) => `AS${a}`).join(', ')}</p>
+          <p className="mono muted">Redes: {PLATFORM_ASNS.map((a) => `AS${a}`).join(', ')}</p>
         </div>
       </div>
     </>

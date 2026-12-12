@@ -226,9 +226,33 @@ describe('regra ENCAMINHAR respeita hourlyCap', () => {
   });
 });
 
+describe('regras por aparelho (device)', () => {
+  const IPHONE = { 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1', 'accept-language': 'pt-BR,pt;q=0.9' };
+  const MAC = { 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15', 'accept-language': 'pt-BR,pt;q=0.9' };
+  const c = cfg({ rules: [rule('mob', { field: 'device', op: 'eq', value: 'mobile' }, 'COMPLETA')] });
+  it('celular casa device=mobile; desktop não casa', async () => {
+    expect((await second(c, { headers: IPHONE })).rule).toBe('rule:mob');
+    expect((await second(c, { headers: MAC })).reason).toBe('alloc_hit');
+  });
+  it('Client Hint sec-ch-ua-mobile ?1 conta como celular', async () => {
+    const r = await second(c, { headers: { ...MAC, 'sec-ch-ua-mobile': '?1' } });
+    expect(r.rule).toBe('rule:mob');
+  });
+  it('valores válidos: só desktop e mobile; operador gt é recusado', () => {
+    expect(() => parseCondition({ field: 'device', op: 'eq', value: 'tablet' })).toThrow(/device/);
+    expect(() => parseCondition({ field: 'device', op: 'gt', value: 'mobile' })).toThrow(/não vale/);
+    expect(() => parseCondition({ field: 'device', op: 'in', value: ['desktop', 'mobile'] })).not.toThrow();
+  });
+  it('combina com outro campo (celular E origem meta)', async () => {
+    const cc = cfg({ rules: [rule('m', { all: [{ field: 'device', op: 'eq', value: 'mobile' }, { field: 'origin', op: 'eq', value: 'meta' }] }, 'COMPLETA')] });
+    expect((await second(cc, { headers: IPHONE, path: '/?fbclid=1' })).rule).toBe('rule:m');
+    expect((await second(cc, { headers: IPHONE, path: '/' })).reason).toBe('alloc_hit');
+  });
+});
+
 describe('regras: campos só de entrada', () => {
   it('lista fechada, sem campos de saída nem origin', () => {
-    expect([...RULE_FIELDS]).toEqual(['country', 'asn', 'host', 'path', 'score', 'origin']);
+    expect([...RULE_FIELDS]).toEqual(['country', 'asn', 'host', 'path', 'score', 'origin', 'device']);
     for (const f of ['decision', 'reason', 'rule', 'policy_action', 'action']) {
       expect(() => parseCondition({ field: f, op: 'eq', value: 'x' })).toThrow(/campo desconhecido/);
     }

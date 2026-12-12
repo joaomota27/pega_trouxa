@@ -3,7 +3,7 @@ import { buildCondition, RULE_FIELDS, RULE_OPS } from '../src/lib/rule-form';
 
 describe('formulário de regra', () => {
   it('lista de campos só de entrada; exists e missing disponíveis', () => {
-    expect([...RULE_FIELDS]).toEqual(['country', 'asn', 'host', 'path', 'score', 'origin']);
+    expect([...RULE_FIELDS]).toEqual(['country', 'asn', 'host', 'path', 'score', 'origin', 'device']);
     expect(RULE_OPS).toContain('exists');
     expect(RULE_OPS).toContain('missing');
   });

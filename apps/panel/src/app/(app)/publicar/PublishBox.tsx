@@ -12,7 +12,7 @@ export interface DiffRow {
 
 /**
  * Publicar com confirmação INLINE (sem window.confirm): o clique abre um bloco com o diff do que vai
- * para o edge, e o envio só acontece em "Confirmar e publicar". Com erro de construção (ex.: regra ativa
+ * para o edge, e o envio só acontece em "Sim, publicar agora". Com erro de construção (ex.: regra ativa
  * inválida) o botão fica desabilitado e o motivo aparece ao lado, sem depender de diálogo do navegador.
  */
 export function PublishBox({
@@ -47,42 +47,42 @@ export function PublishBox({
           aria-describedby={blocked ? 'publish-blocked' : undefined}
           onClick={() => setConfirming(true)}
         >
-          Publicar…
+          Publicar
         </button>
         {blocked && (
           <span id="publish-blocked" className="status err" role="alert">
-            Publicação bloqueada: {error}
+            Não dá para publicar: {error}
           </span>
         )}
-        {nothing && <span className="muted">Nada a publicar.</span>}
+        {nothing && <span className="muted">Nada novo para publicar.</span>}
       </div>
 
       {confirming && !blocked && pending && (
         <div className="card" role="group" aria-label="Confirmar publicação" style={{ marginTop: 14 }}>
-          <h2>Confirmar publicação</h2>
+          <h2>Confira antes de colocar no ar</h2>
           <p className="muted">
-            {diff.length} alteração(ões): <span className="mono">{activeVersion ?? 'nenhuma'}</span> →{' '}
-            <span className="mono">{nextVersion ?? '?'}</span>. O edge passa a usar a nova versão assim que ela chegar ao KV.
+            {diff.length} mudança(s) vão para o ar. Os visitantes passam a ver a nova configuração em poucos segundos.{' '}
+            <span className="mono muted">({activeVersion ?? 'nada'} → {nextVersion ?? '?'})</span>
           </p>
           <div className="tablewrap">
             <table>
               <thead>
-                <tr><th>Campo</th><th>Antes</th><th>Depois</th></tr>
+                <tr><th>O que mudou</th><th>Estava</th><th>Vai ficar</th></tr>
               </thead>
               <tbody>
                 {shown.map((d) => (
                   <tr key={d.path}>
-                    <td className="mono">{d.path}</td>
-                    <td className="mono muted">{d.before}</td>
-                    <td className="mono">{d.after}</td>
+                    <td>{d.path}</td>
+                    <td className="muted">{d.before}</td>
+                    <td>{d.after}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          {diff.length > shown.length && <p className="muted">… e mais {diff.length - shown.length} alteração(ões).</p>}
+          {diff.length > shown.length && <p className="muted">… e mais {diff.length - shown.length} mudança(s).</p>}
           <div className="row" style={{ marginTop: 12, gap: 10 }}>
-            <SubmitButton>Confirmar e publicar</SubmitButton>
+            <SubmitButton>Sim, publicar agora</SubmitButton>
             <button type="button" onClick={() => setConfirming(false)}>Cancelar</button>
           </div>
         </div>

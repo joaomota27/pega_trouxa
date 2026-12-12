@@ -19,6 +19,7 @@ export const FIELD_LABEL: Record<RuleField, string> = {
   path: 'Endereço da página (caminho)',
   score: 'Chance de ser robô (score 0 a 100)',
   origin: 'De onde veio o tráfego',
+  device: 'Aparelho do visitante',
 };
 
 export const OP_LABEL: Record<RuleOp, string> = {
@@ -38,6 +39,8 @@ export const OP_LABEL: Record<RuleOp, string> = {
 export const opsFor = (field: RuleField): readonly RuleOp[] => FIELD_OPS[field];
 
 export const ORIGIN_LABEL: Record<string, string> = { meta: 'Meta (Facebook e Instagram)', google: 'Google', tiktok: 'TikTok', outros: 'Outros' };
+export const DEVICE_LABEL: Record<string, string> = { desktop: 'Computador (desktop)', mobile: 'Celular (mobile)' };
+export const DEVICE_VALUES: readonly string[] = ['desktop', 'mobile'];
 export const ORIGIN_VALUES: readonly string[] = TRAFFIC_ORIGINS;
 
 /** Redes conhecidas: atalho para não decorar número de ASN. */
@@ -129,6 +132,7 @@ export function sentence(rows: readonly CondRow[], join: Join, action: ActionNam
       const custom = labelOf?.(r.field, v);
       if (custom) return custom;
       if (r.field === 'origin') return ORIGIN_LABEL[v] ?? v;
+      if (r.field === 'device') return DEVICE_LABEL[v] ?? v;
       if (r.field === 'asn') return KNOWN_ASNS.find((a) => String(a.asn) === v)?.label ?? `AS${v}`;
       return r.field === 'path' ? q(v) : v;
     };

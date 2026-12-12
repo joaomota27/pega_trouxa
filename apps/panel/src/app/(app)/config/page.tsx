@@ -1,11 +1,11 @@
 import { getSettings } from '@desvio/db';
 import { ActionForm, SubmitButton } from '@/components/ActionForm';
-import { PageHead } from '@/components/ui';
+import { Help, PageHead } from '@/components/ui';
 import { sql } from '@/lib/db';
 import { requireUser } from '@/lib/session';
 import { saveAllowlistAction, saveLimitsAction, saveRetentionAction } from './actions';
 
-export const metadata = { title: 'Config' };
+export const metadata = { title: 'Limites e isentos' };
 export const dynamic = 'force-dynamic';
 
 const list = (v: unknown): string => (Array.isArray(v) ? v.join('\n') : '');
@@ -20,32 +20,36 @@ export default async function ConfigPage() {
 
   return (
     <>
-      <PageHead title="Config" sub="Tetos, janelas e listas de isenção." />
+      <PageHead title="Limites e isentos" sub="Proteções do sistema e quem nunca deve ser desviado." />
+      <Help>
+        <p><b>Limites</b> evitam exagero: quantos visitantes podem ser desviados por hora e por quanto tempo o sistema lembra de cada visitante.</p>
+        <p><b>Isentos</b> são pessoas e redes que sempre veem a página completa, como você, sua equipe e seus clientes. Se você testa a página do seu computador, coloque o seu IP aqui.</p>
+      </Help>
       <div className="grid2">
         <div className="card">
-          <h2>Tetos e janelas</h2>
+          <h2>Limites</h2>
           <ActionForm action={saveLimitsAction}>
             <div className="field">
-              <label htmlFor="hourlyCap">Teto de encaminhamentos por hora</label>
+              <label htmlFor="hourlyCap">Máximo de visitantes desviados por hora</label>
               <input id="hourlyCap" name="hourlyCap" type="number" min={0} defaultValue={a.hourlyCap ?? 1000} disabled={!admin} />
-              <p className="hint">Protege o domínio de recuperação. Passou do teto, a página completa é servida. 0 desliga o encaminhamento.</p>
+              <p className="hint">Protege a sua página de recuperação contra excesso de visitas. Passou do máximo, o visitante vê a página completa. Coloque 0 para não desviar ninguém.</p>
             </div>
             <div className="field">
-              <label htmlFor="ttlHours">Janela do fingerprint (horas)</label>
+              <label htmlFor="ttlHours">Por quantas horas lembrar de cada visitante</label>
               <input id="ttlHours" name="ttlHours" type="number" min={0.02} step={0.5} defaultValue={(a.ttlSec ?? 86400) / 3600} disabled={!admin} />
-              <p className="hint">Dentro da janela, o 2º hit em diante entra na alocação. Fora dela volta a ser primeiro hit.</p>
+              <p className="hint">Se o visitante voltar dentro deste prazo, ele pode ser desviado. Depois do prazo, conta como primeira visita de novo.</p>
             </div>
             {admin && <SubmitButton>Salvar</SubmitButton>}
           </ActionForm>
         </div>
 
         <div className="card">
-          <h2>Retenção de log</h2>
+          <h2>Por quanto tempo guardar o histórico</h2>
           <ActionForm action={saveRetentionAction}>
             <div className="field">
-              <label htmlFor="days">Dias de decision_log e beacon_log</label>
+              <label htmlFor="days">Dias de histórico de visitas</label>
               <input id="days" name="days" type="number" min={1} max={3650} defaultValue={ret?.log_days ?? 30} disabled={!admin} />
-              <p className="hint">Quem apaga é a função <code>purge_logs()</code>; agende-a (cron ou pg_cron). O log guarda a query crua para o replay: a retenção é o limite da exposição.</p>
+              <p className="hint">O histórico guarda o endereço completo acessado, então quanto menos dias, menos dados pessoais guardados. A limpeza é feita pela rotina <code>purge_logs()</code> do banco; ela precisa ser agendada para apagar de fato.</p>
             </div>
             {admin && <SubmitButton>Salvar</SubmitButton>}
           </ActionForm>
@@ -53,16 +57,16 @@ export default async function ConfigPage() {
       </div>
 
       <div className="card">
-        <h2>Allowlist</h2>
-        <p className="muted">Isentos de score, rate limit e alocação (sempre página completa). Não isentam o bloqueio de crawler de IA. IPs são só IPv4 (endereço ou CIDR, ex.: <code>203.0.113.0/24</code>).</p>
+        <h2>Isentos: quem nunca é desviado</h2>
+        <p className="muted">Quem estiver nestas listas sempre vê a página completa. Um item por linha. IPs: só IPv4, um endereço ou uma faixa (ex.: <code>203.0.113.0/24</code>). Redes (ASN): só o número. Isto não libera robôs de IA, que continuam bloqueados.</p>
         <ActionForm action={saveAllowlistAction}>
           <div className="grid2">
-            <div className="field"><label htmlFor="ownIps">IPs próprios</label><textarea id="ownIps" name="ownIps" defaultValue={list(s['ownIps'])} disabled={!admin} /></div>
-            <div className="field"><label htmlFor="ownAsns">ASNs próprios</label><textarea id="ownAsns" name="ownAsns" defaultValue={list(s['ownAsns'])} disabled={!admin} /></div>
+            <div className="field"><label htmlFor="ownIps">Seus IPs</label><textarea id="ownIps" name="ownIps" defaultValue={list(s['ownIps'])} disabled={!admin} /></div>
+            <div className="field"><label htmlFor="ownAsns">Suas redes (ASN)</label><textarea id="ownAsns" name="ownAsns" defaultValue={list(s['ownAsns'])} disabled={!admin} /></div>
             <div className="field"><label htmlFor="clientIps">IPs de clientes</label><textarea id="clientIps" name="clientIps" defaultValue={list(s['clientIps'])} disabled={!admin} /></div>
-            <div className="field"><label htmlFor="clientAsns">ASNs de clientes</label><textarea id="clientAsns" name="clientAsns" defaultValue={list(s['clientAsns'])} disabled={!admin} /></div>
+            <div className="field"><label htmlFor="clientAsns">Redes de clientes (ASN)</label><textarea id="clientAsns" name="clientAsns" defaultValue={list(s['clientAsns'])} disabled={!admin} /></div>
           </div>
-          {admin && <SubmitButton>Salvar listas</SubmitButton>}
+          {admin && <SubmitButton>Salvar isentos</SubmitButton>}
         </ActionForm>
       </div>
     </>

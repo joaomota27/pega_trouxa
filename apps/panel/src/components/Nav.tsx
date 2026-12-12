@@ -3,25 +3,31 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-const groups = (admin: boolean): Array<{ title?: string; items: Array<{ href: string; label: string }> }> => [
-  { items: [{ href: '/', label: 'Visão geral' }] },
+type Item = { href: string; label: string; sub: string };
+const groups = (admin: boolean): Array<{ title?: string; items: Item[] }> => [
+  { items: [{ href: '/', label: 'Início', sub: 'Resumo e primeiros passos' }] },
   {
-    title: 'Operação',
+    title: 'Para começar',
     items: [
-      { href: '/alocacao', label: 'Alocação' },
-      { href: '/log', label: 'Log ao vivo' },
-      { href: '/regras', label: 'Regras' },
+      { href: '/dominios', label: 'Meus sites e código', sub: 'Cadastrar sites e pegar o código' },
+      { href: '/publicar', label: 'Publicar', sub: 'Colocar as mudanças no ar' },
     ],
   },
   {
-    title: 'Configuração',
+    title: 'Controle do tráfego',
     items: [
-      { href: '/dominios', label: 'Domínios e snippet' },
-      { href: '/agentes', label: 'Agentes' },
-      { href: '/config', label: 'Config' },
-      { href: '/publicar', label: 'Publicar' },
-      { href: '/auditoria', label: 'Auditoria' },
-      ...(admin ? [{ href: '/usuarios', label: 'Usuários' }] : []),
+      { href: '/alocacao', label: 'Quanto desviar', sub: 'Porcentagem de visitantes' },
+      { href: '/regras', label: 'Regras especiais', sub: 'Casos que fogem do padrão' },
+      { href: '/log', label: 'Visitas em tempo real', sub: 'O que está acontecendo agora' },
+    ],
+  },
+  {
+    title: 'Ajustes',
+    items: [
+      { href: '/agentes', label: 'Detecção de robôs', sub: 'Quem parece programa' },
+      { href: '/config', label: 'Limites e isentos', sub: 'Tetos e quem nunca é desviado' },
+      { href: '/auditoria', label: 'Histórico de mudanças', sub: 'Quem mudou o quê' },
+      ...(admin ? [{ href: '/usuarios', label: 'Pessoas com acesso', sub: 'Quem entra no painel' }] : []),
     ],
   },
 ];
@@ -37,6 +43,7 @@ export function Nav({ admin }: { admin: boolean }) {
           {g.items.map((it) => (
             <Link key={it.href} href={it.href} aria-current={active(it.href) ? 'page' : undefined}>
               {it.label}
+              <small className="sub">{it.sub}</small>
             </Link>
           ))}
         </div>

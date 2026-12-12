@@ -123,3 +123,21 @@ code { font-family: var(--mono); font-size: 12.5px; background: var(--surface-2)
 .stack { display: flex; flex-direction: column; gap: 6px; }
 .checks { max-height: 170px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .check { display: flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
+
+/* ajuda para leigo: "Como funciona" recolhível e passo a passo */
+.help { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin: 0 0 14px; }
+.help > summary { color: var(--info); font-weight: 600; }
+.help[open] > summary { margin-bottom: 6px; }
+.help p:last-child { margin-bottom: 0; }
+.lead { font-size: 15px; margin: 0 0 16px; max-width: 70ch; }
+.adv { margin-top: 12px; }
+.adv > summary { font-size: 13px; }
+.todo { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.todo li { display: flex; gap: 12px; align-items: flex-start; }
+.todo .dot { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--border); display: grid; place-items: center; font-size: 12px; font-weight: 700; color: var(--muted); }
+.todo li.done .dot { background: var(--ok); border-color: var(--ok); color: #05260f; }
+.todo li.done .what { color: var(--muted); text-decoration: line-through; }
+.todo .what { font-weight: 600; }
+.todo .why { color: var(--muted); font-size: 13px; }
+.nav a small.sub { display: block; padding: 0; font-size: 11px; text-transform: none; letter-spacing: 0; color: #5c6675; }
+.bigstat b { font-size: 30px; }
