@@ -2,10 +2,12 @@ name = "desvio-edge"
 main = "dist/worker.js"
 compatibility_date = "2026-12-01"
 
-# O KV é criado no primeiro deploy; o id aparece no painel da Cloudflare (vai em CF_KV_NAMESPACE_ID do painel).
+# KV criado pelo provisionamento automático do primeiro deploy ("desvio-edge-config").
+# O id fica fixo aqui para os próximos deploys reaproveitarem o mesmo namespace (não é segredo).
+# É o mesmo valor de CF_KV_NAMESPACE_ID no painel.
 [[kv_namespaces]]
 binding = "CONFIG"
-# sem id: o wrangler cria o KV sozinho no primeiro deploy (provisionamento automático)
+id = "6bc7676821354cb8a7c4d91aec7623b2"
 
 [[queues.producers]]
 binding = "LOG_QUEUE"
