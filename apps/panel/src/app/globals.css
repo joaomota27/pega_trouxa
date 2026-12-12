@@ -110,3 +110,8 @@ code { font-family: var(--mono); font-size: 12.5px; background: var(--surface-2)
 .bars span.r { background: var(--warn); border-radius: 0; }
 .legend { display: flex; gap: 16px; font-size: 12px; color: var(--muted); margin-top: 8px; }
 .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; }
+
+/* esqueleto de carregamento (app/(app)/loading.tsx) */
+.skeleton { background: var(--border); border-radius: 6px; opacity: .55; animation: skeleton-pulse 1.2s ease-in-out infinite; }
+@keyframes skeleton-pulse { 50% { opacity: .22; } }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
