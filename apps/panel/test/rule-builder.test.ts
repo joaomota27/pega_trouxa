@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { buildCondition } from '../src/lib/rule-form';
-import { ACTION_LABEL, changeField, changeOp, emptyRow, opsFor, sentence, toFormFields, type CondRow } from '../src/lib/rule-builder';
+import { ACTION_LABEL, changeField, changeOp, emptyRow, leafOf, opsFor, sentence, toFormFields, type CondRow } from '../src/lib/rule-builder';
 
 const row = (over: Partial<CondRow>): CondRow => ({ ...emptyRow(), ...over });
+
+describe('campo caminho', () => {
+  it('link inteiro colado vira só o caminho', () => {
+    const r = leafOf({ field: 'path', op: 'eq', value: 'https://bomba-proteica.pages.dev/promo?x=1', values: [] });
+    expect(r).toEqual({ field: 'path', op: 'eq', value: '/promo' });
+    expect(leafOf({ field: 'path', op: 'eq', value: 'https://a.com', values: [] }).value).toBe('/');
+    expect(leafOf({ field: 'path', op: 'eq', value: '/oferta', values: [] }).value).toBe('/oferta');
+  });
+});
 
 describe('REDIRECIONAR na frase', () => {
   it('mostra o destino digitado, ou reticências enquanto vazio', () => {

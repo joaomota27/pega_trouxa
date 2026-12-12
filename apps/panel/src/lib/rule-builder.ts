@@ -91,7 +91,19 @@ export function changeOp(row: CondRow, op: RuleOp): CondRow {
   return { ...row, op };
 }
 
+/** Quem cola o link inteiro no campo "caminho": vira só o caminho (/promo). O caminho nunca inclui domínio nem ?parâmetros. */
+const asPath = (v: string): string => {
+  const t = v.trim();
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(t)) return t;
+  try {
+    return new URL(t).pathname || '/';
+  } catch {
+    return t;
+  }
+};
+
 const scalar = (field: RuleField, v: string): string | number => {
+  if (field === 'path') return asPath(v);
   if (!NUMERIC.has(field)) return v;
   const n = Number(v.replace(',', '.'));
   if (v.trim() === '' || !Number.isFinite(n)) throw new Error(`"${v}" não é número`);
