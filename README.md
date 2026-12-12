@@ -138,8 +138,11 @@ Ver `.env.example`. Resumo:
 - **Regras** (semântica fechada): criadas, ordenadas, testadas por dry-run e, depois de ativas e **publicadas**,
   aplicadas no edge. Ordem do pipeline: `normalize → fingerprint → bloqueio de IA → allowlist → score → regras → rate → alocação`.
   - A primeira regra ativa que casa decide (COMPLETA ou ENCAMINHAR, `reason: rule`, id em `obs.ruleId`).
-  - Só valem em origem **clone** e só no **retorno** do fingerprint: o 1º hit é sempre COMPLETA e a chegada no host de
-    recuperação (own) nunca é afetada.
+  - **Origem clone:** só no **retorno** do fingerprint (o 1º hit é sempre COMPLETA: protege a impressão do comprador do clone).
+  - **Origem own (próprio site, inclusive o host de recuperação):** a regra vale também no **1º hit**, sem tocar o ledger.
+    É no site original que o espião chega; o preview de plataforma já saiu antes, pela allowlist e pelo ASN. Sem regra que
+    case, own segue COMPLETA `own_host`. ENCAMINHAR em own não tem destino: vira COMPLETA `rule:<id>:own` e não consome o teto.
+    Em own `rateLimitApplied` é sempre `false`: o próprio site nunca leva 429.
   - Regra que casa **isenta do 429**: o veredito `policy` fica como foi calculado e o registro marca `rateLimitApplied: false`.
   - **Prioridade e teto.** A regra roda ANTES da alocação por bucket e a regra ENCAMINHAR consome o MESMO teto por hora.
     Uma regra ampla que encaminha muito tem prioridade e pode esgotar o `hourlyCap`: a alocação por bucket passa a
@@ -165,7 +168,7 @@ Ver `.env.example`. Resumo:
     visitante recebe a página completa: sem config a decisão vira `COMPLETA` com `reason: variant_unavailable`; com a
     origem falhando em runtime a decisão fica `REDUZIDA` e o log registra ação `served` (variante servida = ação `reduced`).
     O parâmetro forjado pelo visitante é removido antes da origem. **A origem precisa implementar a variante: nada aqui a gera.**
-  - **Quem nunca recebe REDUZIDA:** 1º hit, domínio próprio (inclusive a chegada de recuperação), plataformas de anúncio,
+  - **Quem nunca recebe REDUZIDA:** 1º hit no clone, plataformas de anúncio,
     allowlist e crawler de IA (todos decididos antes das regras). Pausar a alocação só afeta ENCAMINHAR. REDUZIDA não
     consome o teto por hora e **não conta em "Recuperados"** (sem rcid).
   - **Origem do tráfego** (`meta`, `google`, `tiktok`, `outros`, por `fbclid`/`gclid`/`ttclid`/`utm_source`, nessa ordem):

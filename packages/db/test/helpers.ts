@@ -34,7 +34,7 @@ export async function emptyDb(): Promise<{ q: Sql; raw: Raw }> {
   const admin = new pkg.Pool({ connectionString: `${PG_BASE}/postgres`, max: 1 });
   await admin.query(`create database "${name}"`);
   await admin.end();
-  const pool = new pkg.Pool({ connectionString: `${PG_BASE}/${name}`, max: 4 });
+  const pool = new pkg.Pool({ connectionString: `${PG_BASE}/${name}`, max: 4, idleTimeoutMillis: 200 });
   pools.push(pool);
   return { q: fromPg(pool as unknown as PgPoolLike), raw: { exec: (s) => pool.query(s), query: (s, p) => pool.query(s, p) } as Raw };
 }

@@ -68,8 +68,10 @@ function safeRecoveryLocation(go: string, search: string, rcid: string): string 
 /**
  * Pipeline fixo, curto-circuito no primeiro match:
  * normalize → fingerprint → policy(block) → allowlist → score → regras → rate → alocação.
- * Regras: só origem clone, só no RETORNO do fingerprint (o 1º hit é sempre COMPLETA), depois do
- * score (a condição pode usar `score`) e antes do rate limit (regra que casa isenta de 429).
+ * Regras, depois do score (a condição pode use `score`) e antes do rate limit (regra que casa
+ * isenta de 429). Origem clone: só no RETORNO do fingerprint (o 1º hit é sempre COMPLETA; protege
+ * o comprador do clone). Origem own: no 1º hit também e sem ledger; ENCAMINHAR vira COMPLETA
+ * (`rule:<id>:own`, sem teto) e nunca há 429.
  * Fase 1: produz COMPLETA ou ENCAMINHAR. Política de bot nunca altera o conteúdo.
  * Só LedgerError abre para COMPLETA; qualquer outro erro na alocação é bug e propaga.
  */
@@ -157,16 +159,21 @@ export async function decide(
   const scored = { score: sc.score, scorePhase: sc.phase, signals: sc.signals, policy };
 
   if (origin === 'own') {
-    return {
-      ...base,
-      ...scored,
-      decision: 'COMPLETA',
-      reason: 'own_host',
-      rule: 'own_host',
-      bucket: null,
-      effectivePct: null,
-      obs: noObs,
-    };
+    // Regras valem também no próprio site, e aqui TAMBÉM no 1º hit (sem ledger: é o espião quem
+    // chega no original; o comprador do clone só é protegido pela regra de 1º hit na origem clone,
+    // e o preview de plataforma já saiu pela allowlist/ASN antes de chegar aqui).
+    // O próprio site nunca leva 429: rateLimitApplied é false em toda decisão own.
+    const own = { ...base, ...scored, rateLimitApplied: false, bucket: null, effectivePct: null };
+    const hit = firstMatchingRule(cfg.rules, { country: input.country, asn: input.asn, host: input.host, path: base.path, score: sc.score, origin: base.trafficOrigin });
+    if (!hit) return { ...own, decision: 'COMPLETA', reason: 'own_host', rule: 'own_host', obs: noObs };
+    const obs = { touch: null, capCount: null, ruleId: hit.id };
+    // ENCAMINHAR não tem destino no próprio site e não toca o teto: vira COMPLETA.
+    if (hit.action === 'ENCAMINHAR') return { ...own, decision: 'COMPLETA', reason: 'rule', rule: `rule:${hit.id}:own`, obs };
+    if (hit.action === 'REDUZIDA') {
+      if (cfg.variant === null) return { ...own, decision: 'COMPLETA', reason: 'variant_unavailable', rule: `rule:${hit.id}:variant_unavailable`, obs };
+      return { ...own, decision: 'REDUZIDA', reason: 'rule', rule: `rule:${hit.id}`, obs };
+    }
+    return { ...own, decision: 'COMPLETA', reason: 'rule', rule: `rule:${hit.id}`, obs };
   }
 
   let a: AllocResult;

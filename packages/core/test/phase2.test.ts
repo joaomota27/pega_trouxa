@@ -71,12 +71,9 @@ describe('REDUZIDA: só por regra, nunca pela alocação', () => {
     const r = await second(cfg({ variant: null, rules: [rule('r', ANY_HOST, 'REDUZIDA')] }));
     expect(r).toMatchObject({ decision: 'COMPLETA', reason: 'variant_unavailable', rule: 'rule:r:variant_unavailable' });
   });
-  it('1º hit nunca; own nunca (chegada com rcid inclusive)', async () => {
+  it('1º hit nunca na origem clone (own mudou: ver rules.test.ts, "regras na origem own")', async () => {
     const c = cfg({ variant: VARIANT, rules: [rule('r', ANY_HOST, 'REDUZIDA')] });
     expect((await decide(req(), c, new MemoryLedger())).reason).toBe('first_hit');
-    const l = new MemoryLedger();
-    const arrive = req({ host: 'rec.example', path: '/lp?rcid=rc_lx3k9z1a2b' });
-    for (const id of ['a', 'b']) expect(await decide({ ...arrive, requestId: id }, c, l)).toMatchObject({ decision: 'COMPLETA', reason: 'own_host' });
   });
   it('IA e allowlist vêm antes: crawler de plataforma e GPTBot nunca recebem REDUZIDA', async () => {
     const c = cfg({ variant: VARIANT, rules: [rule('r', ANY_HOST, 'REDUZIDA')] });

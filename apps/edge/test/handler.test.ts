@@ -107,12 +107,23 @@ describe('edge: fluxo de conteúdo', () => {
     expect(rows[0]).toMatchObject({ kind: 'decision', action: 'blocked' });
   });
 
-  it('score alto: rate limit por fingerprint, nunca 403', async () => {
+  it('score alto no clone: rate limit por fingerprint, nunca 403', async () => {
     const { call } = setup();
     const h = { 'user-agent': 'python-requests/2.31.0' };
     const codes: number[] = [];
-    for (let i = 0; i < 4; i++) codes.push((await call('https://meusite.com.br/', h)).status);
-    expect(codes).toEqual([200, 200, 429, 429]);
+    for (let i = 0; i < 4; i++) codes.push((await call('https://clone.example/', h)).status);
+    // 1º hit serve; o retorno é encaminhado (alocação a 100%); depois o limite por fingerprint vence
+    expect(codes).toEqual([200, 302, 429, 429]);
+  });
+
+  it('score alto no PRÓPRIO site: nunca 429 (rateLimitApplied false), o veredito fica registrado', async () => {
+    const { call, rows } = setup();
+    const h = { 'user-agent': 'python-requests/2.31.0' };
+    const codes: number[] = [];
+    for (let i = 0; i < 6; i++) codes.push((await call('https://meusite.com.br/', h)).status);
+    expect(codes).toEqual([200, 200, 200, 200, 200, 200]);
+    const dec = rows.filter((x) => x.kind === 'decision');
+    expect(dec.at(-1)).toMatchObject({ record: { reason: 'own_host', rateLimitApplied: false, policy: { action: 'rate_limit' } } });
   });
 
   it('UA de plataforma forjado dispensa o rate limit (e só ele)', async () => {
@@ -303,13 +314,13 @@ describe('edge: regras do snapshot', () => {
     expect(dec[1]).toMatchObject({ action: 'redirected', status: 302, record: { reason: 'rule', obs: { ruleId: 'r1' } } });
   });
 
-  it('chegada no host de recuperação com rcid e regra que casa em tudo: 200, UMA linha no log, location nula', async () => {
+  it('chegada no host de recuperação com rcid e regra ENCAMINHAR que casa em tudo: 200, UMA linha, location nula, rcid adotado', async () => {
     const { call, rows } = setup({ cfg: withRule() });
     const r = await call('https://rec.example/lp?rcid=rc_lx3k9z1a2b');
     expect(r.status).toBe(200);
     const dec = rows.filter((x) => x.kind === 'decision');
     expect(dec).toHaveLength(1);
-    expect(dec[0]).toMatchObject({ action: 'served', record: { reason: 'own_host', location: null, rcid: 'rc_lx3k9z1a2b' } });
+    expect(dec[0]).toMatchObject({ action: 'served', record: { reason: 'rule', rule: 'rule:r1:own', location: null, rcid: 'rc_lx3k9z1a2b' } });
   });
 
   it('regra COMPLETA isenta do rate limit: bot com 6 retornos nunca leva 429', async () => {
@@ -402,13 +413,21 @@ describe('edge: variante REDUZIDA', () => {
     expect(rows.filter((x) => x.kind === 'decision').at(-1)).toMatchObject({ record: { decision: 'COMPLETA', reason: 'variant_unavailable' } });
   });
 
-  it('visitante que forja ?dv=r não ganha a variante: o parâmetro some antes da origem (domínio próprio e 1º hit)', async () => {
+  it('visitante que forja ?dv=r não ganha a variante: o parâmetro some antes da origem (domínio próprio sem regra que case, e 1º hit no clone)', async () => {
     const { call, upstreamCalls } = setup({ cfg: cfgVar(), upstream: origin });
-    const own = await call('https://meusite.com.br/oferta?dv=r');
+    const own = await call('https://meusite.com.br/outra?dv=r'); // a regra só casa /oferta
     expect(await own.text()).toBe('COMPLETA');
     const first = await call('https://clone.example/oferta?dv=r');
     expect(await first.text()).toBe('COMPLETA');
     expect(upstreamCalls.every((u) => !u.includes('dv='))).toBe(true);
+  });
+
+  it('regra REDUZIDA vale no domínio próprio, também no 1º hit: recebe a variante e a origem vê ?dv=r', async () => {
+    const { call, upstreamCalls, rows } = setup({ cfg: cfgVar(), upstream: origin });
+    const r = await call('https://meusite.com.br/oferta');
+    expect(await r.text()).toBe('VARIANTE');
+    expect(upstreamCalls.some((u) => u.includes('dv=r'))).toBe(true);
+    expect(rows.filter((x) => x.kind === 'decision').at(-1)).toMatchObject({ action: 'reduced', record: { decision: 'REDUZIDA', origin: 'own', reason: 'rule' } });
   });
 
   it('plataforma de anúncio e crawler de IA nunca recebem variante, mesmo com regra que casa', async () => {

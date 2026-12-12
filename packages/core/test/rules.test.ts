@@ -37,9 +37,9 @@ describe('regras no pipeline: ordem e escopo', () => {
     expect(com).toMatchObject({ reason: 'rule', policy: { action: 'rate_limit' }, rateLimitApplied: false });
   });
 
-  it('rateLimitApplied: true em todo registro sem regra (bloqueio, allowlist, own, alocação)', async () => {
+  it('rateLimitApplied: true em todo registro sem regra, exceto own (bloqueio, allowlist, alocação)', async () => {
     expect((await second(cfg())).rateLimitApplied).toBe(true);
-    expect((await decide(req({ host: 'meusite.com.br' }), cfg(), new MemoryLedger())).rateLimitApplied).toBe(true);
+    expect((await decide(req({ host: 'meusite.com.br' }), cfg(), new MemoryLedger())).rateLimitApplied).toBe(false);
     expect((await second(cfg(), { headers: { 'user-agent': 'facebookexternalhit/1.1' } })).rateLimitApplied).toBe(true);
   });
 
@@ -69,16 +69,14 @@ describe('regras no pipeline: ordem e escopo', () => {
     expect(new URL(r.location!).searchParams.get('utm_source')).toBe('fb');
   });
 
-  it('BUG 2: chegada no host de recuperação (own) com rcid válido e regra que casa em tudo: COMPLETA, location nula', async () => {
+  it('chegada no host de recuperação (own) com rcid válido: o rcid é adotado e a regra que casa em tudo vale (1º e 2º hit)', async () => {
     const rcid = 'rc_lx3k9z1a2b';
-    const c = cfg({ rules: [rule('r1', ANY_HOST)] });
+    const c = cfg({ rules: [rule('r1', ANY_HOST, 'COMPLETA')] });
     const l = new MemoryLedger();
     const input = req({ host: 'rec.example', path: `/lp?rcid=${rcid}` });
-    // mesmo com retorno do fingerprint (2 chegadas): nunca regra em origin own
     const rows = [await decide(input, c, l), await decide({ ...input, requestId: 'r2' }, c, l)];
     for (const r of rows) {
-      expect(r).toMatchObject({ decision: 'COMPLETA', reason: 'own_host', origin: 'own', location: null, rcid });
-      expect(r.obs.ruleId).toBeUndefined();
+      expect(r).toMatchObject({ decision: 'COMPLETA', reason: 'rule', rule: 'rule:r1', origin: 'own', location: null, rcid });
     }
   });
 
@@ -279,5 +277,76 @@ describe('parseConfig: regra malformada invalida só ela', () => {
     const rules = Array.from({ length: MAX_RULES + 5 }, (_, i) => ({ ...ok, id: `r${i}` }));
     expect(parseConfig({ ...good, rules }, (m) => issues.push(m))?.rules).toHaveLength(MAX_RULES);
     expect(issues).toHaveLength(1);
+  });
+});
+
+
+describe('regras na origem own (próprio site)', () => {
+  const OWN = 'meusite.com.br';
+  const VARIANT = { param: 'dv', value: 'r' };
+  const SPY = { field: 'score', op: 'gte', value: 70 };
+  const own = (over: Parameters<typeof req>[0] = {}) => req({ host: OWN, path: '/', ...over });
+  const withRule = (action: Rule['action'], extra: Parameters<typeof cfg>[0] = {}) =>
+    cfg({ variant: VARIANT, rules: [rule('espiao', SPY, action)], ...extra });
+
+  it('espião (score alto, UA de automação), 1º hit em own: REDUZIDA, sem tocar o ledger', async () => {
+    const l = new MemoryLedger();
+    const r = await decide(own({ headers: BOT }), withRule('REDUZIDA'), l);
+    expect(r.score).toBeGreaterThanOrEqual(70);
+    expect(r).toMatchObject({ decision: 'REDUZIDA', reason: 'rule', rule: 'rule:espiao', origin: 'own', location: null, rcid: null });
+    expect(r.obs).toMatchObject({ touch: null, capCount: null, ruleId: 'espiao' });
+  });
+
+  it('comprador (score baixo), 1º hit em own: COMPLETA own_host', async () => {
+    const r = await decide(own(), withRule('REDUZIDA'), new MemoryLedger());
+    expect(r.score).toBeLessThan(70);
+    expect(r).toMatchObject({ decision: 'COMPLETA', reason: 'own_host', rule: 'own_host' });
+    expect(r.obs.ruleId).toBeUndefined();
+  });
+
+  it('2º hit em own com score alto: REDUZIDA também', async () => {
+    const l = new MemoryLedger();
+    const c = withRule('REDUZIDA');
+    await decide(own({ headers: BOT }), c, l);
+    const r = await decide(own({ headers: BOT, requestId: 'r2' }), c, l);
+    expect(r).toMatchObject({ decision: 'REDUZIDA', reason: 'rule', rule: 'rule:espiao' });
+  });
+
+  it('regra ENCAMINHAR em own: COMPLETA rule:<id>:own, sem location e teto intacto', async () => {
+    const c = withRule('ENCAMINHAR', { allocation: { paused: false, globalPct: 100, epoch: 1, hourlyCap: 10, ttlSec: 86400 } });
+    const l = new MemoryLedger();
+    const input = own({ headers: BOT });
+    const r = await decide(input, c, l);
+    expect(r).toMatchObject({ decision: 'COMPLETA', reason: 'rule', rule: 'rule:espiao:own', location: null, rcid: null });
+    expect(r.obs.capCount).toBeNull();
+    expect(l.peek(spinKey(r.origin, input.ts))).toBe(0);
+    expect(l.peek(spinKey('clone', input.ts))).toBe(0);
+  });
+
+  it('own com score 100: nunca 429 (rateLimitApplied false), com e sem regra que case', async () => {
+    const sem = await decide(own({ headers: BOT }), cfg(), new MemoryLedger());
+    expect(sem.score).toBe(100);
+    expect(sem).toMatchObject({ reason: 'own_host', policy: { action: 'rate_limit' }, rateLimitApplied: false });
+    const com = await decide(own({ headers: BOT }), withRule('COMPLETA'), new MemoryLedger());
+    expect(com).toMatchObject({ reason: 'rule', rateLimitApplied: false });
+  });
+
+  it('REDUZIDA em own sem variante configurada: COMPLETA variant_unavailable', async () => {
+    const r = await decide(own({ headers: BOT }), withRule('REDUZIDA', { variant: null }), new MemoryLedger());
+    expect(r).toMatchObject({ decision: 'COMPLETA', reason: 'variant_unavailable', rule: 'rule:espiao:variant_unavailable' });
+  });
+
+  it('plataforma e IA continuam ANTES: crawler de anúncio em own com regra que casa em tudo recebe COMPLETA allowlist', async () => {
+    const c = cfg({ variant: VARIANT, rules: [rule('tudo', ANY_HOST, 'REDUZIDA')] });
+    for (const ua of ['facebookexternalhit/1.1', 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', 'Mozilla/5.0 (compatible; bingbot/2.0)', 'Bytespider']) {
+      const r = await decide(own({ headers: { 'user-agent': ua } }), c, new MemoryLedger());
+      expect(r.decision, ua).toBe('COMPLETA');
+      expect(['allowlist', 'ai_policy'], ua).toContain(r.reason);
+    }
+  });
+
+  it('clone não mudou: 1º hit continua COMPLETA first_hit mesmo com regra que casa', async () => {
+    const r = await decide(req({ headers: BOT }), withRule('REDUZIDA'), new MemoryLedger());
+    expect(r).toMatchObject({ decision: 'COMPLETA', reason: 'first_hit' });
   });
 });

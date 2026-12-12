@@ -168,7 +168,7 @@ try {
   for (let i = 0; i < 3; i++) sr.push((await call('GET', '/sem-redirect?utm_source=fb', browser('clone.example', '192.0.2.50'))).status);
   check('regra COMPLETA em clone: 1º, 2º e 3º hit sempre 200 mesmo a 100% de alocação', sr.join() === '200,200,200', sr.join());
   r = await call('GET', '/sem-redirect?rcid=rc_lx3k9z1a2b', browser('rec.example', '203.0.113.60'));
-  check('chegada no host de recuperação com regra que casa o path: 200 (regra não roda em own)', r.status === 200, String(r.status));
+  check('chegada no host de recuperação com regra que casa o path: 200 (regra vale em own, COMPLETA)', r.status === 200, String(r.status));
 
   // 2c) variante REDUZIDA: só no retorno, pedida à origem por query, com fallback honesto
   const red = [];
@@ -176,9 +176,11 @@ try {
   check('REDUZIDA: 1º hit completo, retornos recebem a variante da origem',
     red[0].includes('PAGINA /red') && red[1].includes('VARIANTE /red') && red[2].includes('VARIANTE /red'), red.join(' | '));
   check('a origem recebeu ?dv=r só nos retornos e a query do visitante seguiu', originSeen.filter((u) => u.startsWith('/red?') && u.includes('dv=r')).length === 2 && originSeen.some((u) => u.includes('x=1&dv=r') || u.includes('dv=r&x=1')), originSeen.join(' '));
-  const fk = await call('GET', '/red?dv=r', browser('meusite.com.br', '192.0.3.71'));
-  check('visitante que forja ?dv=r no domínio próprio recebe a página completa', fk.body.includes('PAGINA') && !fk.body.includes('VARIANTE'), fk.body);
-  check('o parâmetro forjado não chega à origem (a origem recebe /red sem dv)', originSeen.includes('/red'), originSeen.join(' '));
+  const fk = await call('GET', '/outra?dv=r', browser('meusite.com.br', '192.0.3.71'));
+  check('visitante que forja ?dv=r no domínio próprio sem regra que case recebe a página completa', fk.body.includes('PAGINA') && !fk.body.includes('VARIANTE'), fk.body);
+  check('o parâmetro forjado não chega à origem (a origem recebe /outra sem dv)', originSeen.includes('/outra'), originSeen.join(' '));
+  const own1 = await call('GET', '/red?x=2', browser('meusite.com.br', '192.0.3.74'));
+  check('REDUZIDA vale no domínio próprio já no 1º hit (regra por path)', own1.body.includes('VARIANTE /red'), own1.body);
   const crawler = [];
   for (let i = 0; i < 3; i++) crawler.push((await call('GET', '/red', browser('clone.example', '192.0.3.72', { 'user-agent': 'facebookexternalhit/1.1' }))).body);
   check('facebookexternalhit nunca recebe a variante (3 vezes)', crawler.every((b) => b.includes('PAGINA')), crawler.join(' | '));
@@ -196,7 +198,10 @@ try {
   // 4) rate limit (3/min) para automação com score alto
   const rl = [];
   for (let i = 0; i < 5; i++) rl.push((await call('GET', '/', { host: 'meusite.com.br', 'cf-connecting-ip': '198.51.100.9', 'user-agent': 'python-requests/2.31.0' })).status);
-  check('python-requests: 200,200,200 e depois 429', rl.join() === '200,200,200,429,429', rl.join());
+  check('python-requests no domínio próprio: nunca 429', rl.join() === '200,200,200,200,200', rl.join());
+  const rc = [];
+  for (let i = 0; i < 5; i++) rc.push((await call('GET', '/', { host: 'clone.example', 'cf-connecting-ip': '198.51.100.19', 'user-agent': 'python-requests/2.31.0' })).status);
+  check('python-requests no clone: 200, 302, 302 e depois 429 (limite continua valendo fora do próprio site)', rc.join() === '200,302,302,429,429', rc.join());
 
   // 5) /o é terminal: sempre 204, sem corpo
   const body = JSON.stringify({ v: 3, host: 'clone.example', b: 10, d: 1, r: 0, tz: 'America/Sao_Paulo', sw: 390, rc: 'rc_lx3k9z1a2b', atr: 'utm_source=fb' });
@@ -219,10 +224,10 @@ try {
   check('linha do 302 traz rcid, location e inputHash', Boolean(redirected?.record.rcid && redirected.record.location && /^[0-9a-f]{64}$/.test(redirected.record.inputHash)), JSON.stringify(redirected?.record));
   check('o log não vaza cookie nem autorização', !JSON.stringify(rows).match(/cookie|authorization/i));
   const arrivals = rows.filter((x) => x.kind === 'decision' && x.record.host === 'rec.example');
-  check('chegada com rcid: UMA linha no log, own_host, rcid adotado, location nula',
-    arrivals.length === 1 && arrivals[0].record.reason === 'own_host' && arrivals[0].record.rcid === 'rc_lx3k9z1a2b' && arrivals[0].record.location === null, JSON.stringify(arrivals.map((x) => x.record)));
+  check('chegada com rcid: UMA linha no log, regra aplicada, rcid adotado, location nula',
+    arrivals.length === 1 && arrivals[0].record.reason === 'rule' && arrivals[0].record.rcid === 'rc_lx3k9z1a2b' && arrivals[0].record.location === null, JSON.stringify(arrivals.map((x) => x.record)));
   const ruled = rows.filter((x) => x.kind === 'decision' && x.record.reason === 'rule' && x.record.obs.ruleId === 'e2e-sem-redirect');
-  check('retornos de /sem-redirect registrados com reason=rule e obs.ruleId', ruled.length === 2 && ruled.every((x) => x.record.obs.ruleId === 'e2e-sem-redirect' && x.action === 'served'), JSON.stringify(ruled.map((x) => x.record.obs)));
+  check('retornos de /sem-redirect registrados com reason=rule e obs.ruleId', ruled.length === 3 && ruled.every((x) => x.record.obs.ruleId === 'e2e-sem-redirect' && x.action === 'served'), JSON.stringify(ruled.map((x) => x.record.obs)));
   const reducedRows = rows.filter((x) => x.kind === 'decision' && x.record.decision === 'REDUZIDA');
   check('log: REDUZIDA com ação reduced (variante) e served (origem sem variante), sem location nem rcid',
     reducedRows.some((x) => x.action === 'reduced') && reducedRows.some((x) => x.action === 'served') && reducedRows.every((x) => x.record.location === null && x.record.rcid === null && x.record.obs.ruleId === 'e2e-reduzida'),
