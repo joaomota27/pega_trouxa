@@ -20,7 +20,7 @@ export async function addDomainAction(_p: ActionState, fd: FormData): Promise<Ac
     const route = await ensureRoute(target, d.host);
     return route.ok
       ? done(`${d.host} adicionado e ligado ao sistema (${route.note}). Agora clique em Publicar.`)
-      : fail(`${d.host} foi adicionado, mas a ligação com a Cloudflare NÃO foi criada: ${route.error}. Crie por lá ou remova o site e adicione de novo.`);
+      : fail(`${d.host} foi cadastrado, mas NÃO foi ligado à Cloudflare: ${route.error}. Só dá para ligar sites cujo DNS está na SUA conta Cloudflare. Se o site é seu e está em outro lugar, use só o código do passo 3 (ele funciona em qualquer site). Se não é seu, remova.`);
   } catch (e) {
     return fail(messageOf(e));
   }
