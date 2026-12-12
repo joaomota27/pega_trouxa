@@ -48,6 +48,7 @@ export default async function RulesPage() {
         <p>Uma regra é uma frase do tipo: <b>“Quando o visitante for do Brasil E vier do Meta, então desvie”</b>. Você monta escolhendo nas listas, sem digitar código.</p>
         <p>Siga estes passos: <b>1)</b> crie a regra abaixo, <b>2)</b> clique em <b>Testar</b> para ver em quantas visitas reais das últimas 24 h ela teria valido, <b>3)</b> clique em <b>Ligar</b> e <b>4)</b> vá em <b>Publicar</b>. Só vale no ar depois disso.</p>
         <p>Se mais de uma regra servir para a mesma visita, <b>a de cima ganha</b>. Mude a ordem com as setas.</p>
+        <p><b>Quem veio de biblioteca de anúncios:</b> escolha “Veio de biblioteca de anúncios” e a condição “for conhecido” para pegar Facebook, Google ou TikTok. É um palpite, não uma prova: Google e TikTok têm endereço próprio e são identificados com segurança. No Facebook o navegador não conta de qual página veio, então o sistema só reconhece quando o link traz as variáveis do anúncio sem preencher (algo como <code>{'{{campaign.name}}'}</code>) ou quando o navegador entrega o endereço da biblioteca. Se você não usa essas variáveis nos seus links, boa parte dessas visitas não será pega.</p>
         <p>Regras <b>nunca</b> mudam o que robôs de anúncios e robôs de IA veem. Em cópias do seu site, uma regra só vale a partir da segunda visita da pessoa; no seu próprio site vale desde a primeira, e “desviar” ali vira página completa.</p>
       </Help>
       {pending.error && (

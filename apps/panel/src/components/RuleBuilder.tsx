@@ -5,7 +5,7 @@ import type { RuleField, RuleOp } from '@desvio/core';
 import { RULE_FIELDS } from '@desvio/core';
 import type { ActionState } from '@/lib/form';
 import {
-  ACTION_LABEL, changeField, changeOp, emptyRow, FIELD_LABEL, KNOWN_ASNS, OP_LABEL, opsFor, ORIGIN_LABEL, ORIGIN_VALUES, DEVICE_LABEL, DEVICE_VALUES,
+  ACTION_LABEL, changeField, changeOp, emptyRow, FIELD_LABEL, KNOWN_ASNS, OP_LABEL, opsFor, ORIGIN_LABEL, ORIGIN_VALUES, DEVICE_LABEL, DEVICE_VALUES, LIBRARY_LABEL, LIBRARY_VALUES,
   SCORE_PRESETS, sentence, toFormFields, type ActionName, type CondRow, type Join,
 } from '@/lib/rule-builder';
 import { ActionForm, SubmitButton } from './ActionForm';
@@ -101,6 +101,16 @@ function ValueEditor({ row, set, domains, countries }: { row: CondRow; set: (r: 
       return (
         <select aria-label="Origem do tráfego" value={row.value} onChange={(e) => one(e.target.value)}>
           <option value="">Escolha a origem…</option>
+          {opts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      );
+    }
+    case 'library': {
+      const opts = LIBRARY_VALUES.map((v) => ({ value: v, label: LIBRARY_LABEL[v] ?? v }));
+      if (many) return <Checks options={opts} selected={row.values} onChange={list} />;
+      return (
+        <select aria-label="Biblioteca de anúncios" value={row.value} onChange={(e) => one(e.target.value)}>
+          <option value="">Escolha a biblioteca…</option>
           {opts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       );

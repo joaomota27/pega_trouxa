@@ -1,3 +1,4 @@
+import { AD_LIBRARIES } from './ad-library';
 import { TRAFFIC_ORIGINS } from './traffic-origin';
 
 /**
@@ -8,7 +9,7 @@ import { TRAFFIC_ORIGINS } from './traffic-origin';
  * parâmetros da URL; não é o `origin` own/clone do registro.
  * `score` existe porque o pipeline calcula o score ANTES das regras.
  */
-export const RULE_FIELDS = ['country', 'asn', 'host', 'path', 'score', 'origin', 'device'] as const;
+export const RULE_FIELDS = ['country', 'asn', 'host', 'path', 'score', 'origin', 'device', 'library'] as const;
 /** Tipo de aparelho do visitante, pelo User-Agent e Client Hints (tablet sem "Mobile" no UA conta como desktop). */
 export const DEVICES = ['desktop', 'mobile'] as const;
 export type Device = (typeof DEVICES)[number];
@@ -49,6 +50,7 @@ export const FIELD_OPS: Readonly<Record<RuleField, readonly RuleOp[]>> = {
   score: ['eq', 'neq', 'in', 'gt', 'gte', 'lt', 'lte'],
   origin: ['eq', 'neq', 'in'],
   device: ['eq', 'neq', 'in'],
+  library: ['eq', 'neq', 'in', 'exists', 'missing'],
 };
 const NUMERIC_FIELDS: ReadonlySet<RuleField> = new Set<RuleField>(['asn', 'score']);
 
@@ -91,6 +93,7 @@ function parseLeaf(o: Record<string, unknown>): Condition {
   for (const v of Array.isArray(value) ? value : [value]) {
     checkOrigin(v);
     checkDevice(v);
+    if (f === 'library' && !(AD_LIBRARIES as readonly unknown[]).includes(v)) throw new ConditionError(`library: valores válidos ${AD_LIBRARIES.join(', ')}`);
   }
   return { field: f, op: op as Exclude<RuleOp, 'exists' | 'missing'>, value: value as Scalar | Scalar[] };
 }

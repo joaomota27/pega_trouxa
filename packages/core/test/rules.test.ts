@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decide, FailingLedger, spinKey, LedgerError, MAX_RULES, MemoryLedger, parseCondition, parseConfig, replay, RULE_FIELDS, type Rule } from '../src';
+import { classifyAdLibrary, decide, FailingLedger, spinKey, LedgerError, MAX_RULES, MemoryLedger, parseCondition, parseConfig, replay, RULE_FIELDS, type Rule } from '../src';
 import { cfg, req } from './helpers';
 
 const rule = (id: string, condition: unknown, action: Rule['action'] = 'ENCAMINHAR'): Rule => ({
@@ -250,9 +250,46 @@ describe('regras por aparelho (device)', () => {
   });
 });
 
+describe('biblioteca de anúncios (library)', () => {
+  const FB = 'https://www.facebook.com/';
+  it('classificador: domínio próprio do Google/TikTok, Facebook só com caminho ou macro crua', () => {
+    expect(classifyAdLibrary('https://adstransparency.google.com/', '')).toBe('google');
+    expect(classifyAdLibrary('https://library.tiktok.com/ads', '')).toBe('tiktok');
+    expect(classifyAdLibrary('https://ads.tiktok.com/business/creativecenter/inspiration', '')).toBe('tiktok');
+    expect(classifyAdLibrary('https://www.facebook.com/ads/library/?id=1', '')).toBe('meta');
+    expect(classifyAdLibrary(FB, '?utm_campaign={{campaign.name}}')).toBe('meta');
+    expect(classifyAdLibrary(FB, '?utm_campaign=%7B%7Bcampaign.name%7D%7D')).toBe('meta');
+  });
+  it('NÃO marca: Facebook comum (feed) com utm já preenchido, sem referer, ou lixo', () => {
+    expect(classifyAdLibrary(FB, '?fbclid=abc&utm_campaign=black')).toBeNull();
+    expect(classifyAdLibrary(undefined, '?x={{ad.name}}')).toBeNull();
+    expect(classifyAdLibrary('não é url', '')).toBeNull();
+    expect(classifyAdLibrary('https://ads.tiktok.com/', '')).toBeNull();
+    expect(classifyAdLibrary('https://example.com/', '?x={{ad.name}}')).toBeNull();
+  });
+  const c = cfg({ rules: [rule('lib', { field: 'library', op: 'exists' }, 'COMPLETA')] });
+  it('regra exists casa quem veio da biblioteca; quem veio do feed segue a alocação', async () => {
+    const lib = await second(c, { headers: { referer: FB, 'accept-language': 'pt-BR' }, path: '/?utm_campaign={{campaign.name}}' });
+    expect(lib.rule).toBe('rule:lib');
+    const feed = await second(c, { headers: { referer: FB, 'accept-language': 'pt-BR' }, path: '/?fbclid=1' });
+    expect(feed.reason).toBe('alloc_hit');
+  });
+  it('crawler da Meta com referer do Facebook e macro crua continua COMPLETA pela allowlist, antes da regra', async () => {
+    const enc = cfg({ rules: [rule('lib', { field: 'library', op: 'exists' }, 'ENCAMINHAR')] });
+    const r = await second(enc, { headers: { 'user-agent': 'facebookexternalhit/1.1', referer: FB }, path: '/?x={{ad.name}}' });
+    expect(r.decision).toBe('COMPLETA');
+    expect(r.reason).not.toBe('rule');
+  });
+  it('valida valores e operadores', () => {
+    expect(() => parseCondition({ field: 'library', op: 'eq', value: 'pinterest' })).toThrow(/library/);
+    expect(() => parseCondition({ field: 'library', op: 'gt', value: 'meta' })).toThrow(/não vale/);
+    expect(() => parseCondition({ field: 'library', op: 'in', value: ['meta', 'google'] })).not.toThrow();
+  });
+});
+
 describe('regras: campos só de entrada', () => {
   it('lista fechada, sem campos de saída nem origin', () => {
-    expect([...RULE_FIELDS]).toEqual(['country', 'asn', 'host', 'path', 'score', 'origin', 'device']);
+    expect([...RULE_FIELDS]).toEqual(['country', 'asn', 'host', 'path', 'score', 'origin', 'device', 'library']);
     for (const f of ['decision', 'reason', 'rule', 'policy_action', 'action']) {
       expect(() => parseCondition({ field: f, op: 'eq', value: 'x' })).toThrow(/campo desconhecido/);
     }

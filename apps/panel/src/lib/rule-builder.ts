@@ -20,6 +20,7 @@ export const FIELD_LABEL: Record<RuleField, string> = {
   score: 'Chance de ser robô (score 0 a 100)',
   origin: 'De onde veio o tráfego',
   device: 'Aparelho do visitante',
+  library: 'Veio de biblioteca de anúncios',
 };
 
 export const OP_LABEL: Record<RuleOp, string> = {
@@ -40,6 +41,8 @@ export const opsFor = (field: RuleField): readonly RuleOp[] => FIELD_OPS[field];
 
 export const ORIGIN_LABEL: Record<string, string> = { meta: 'Meta (Facebook e Instagram)', google: 'Google', tiktok: 'TikTok', outros: 'Outros' };
 export const DEVICE_LABEL: Record<string, string> = { desktop: 'Computador (desktop)', mobile: 'Celular (mobile)' };
+export const LIBRARY_LABEL: Record<string, string> = { meta: 'Biblioteca de anúncios do Facebook/Meta', google: 'Central de transparência de anúncios do Google', tiktok: 'Biblioteca de anúncios do TikTok' };
+export const LIBRARY_VALUES: readonly string[] = ['meta', 'google', 'tiktok'];
 export const DEVICE_VALUES: readonly string[] = ['desktop', 'mobile'];
 export const ORIGIN_VALUES: readonly string[] = TRAFFIC_ORIGINS;
 
@@ -127,12 +130,14 @@ const q = (s: string) => `“${s}”`;
 export function sentence(rows: readonly CondRow[], join: Join, action: ActionName, labelOf?: (field: RuleField, v: string) => string | undefined): string {
   const part = (r: CondRow): string => {
     const subject = FIELD_LABEL[r.field].toLowerCase();
+    if (r.field === 'library' && VALUELESS.has(r.op)) return r.op === 'exists' ? 'o visitante vier de uma biblioteca de anúncios' : 'o visitante não vier de biblioteca de anúncios';
     if (VALUELESS.has(r.op)) return `${subject} ${OP_LABEL[r.op]}`;
     const show = (v: string): string => {
       const custom = labelOf?.(r.field, v);
       if (custom) return custom;
       if (r.field === 'origin') return ORIGIN_LABEL[v] ?? v;
       if (r.field === 'device') return DEVICE_LABEL[v] ?? v;
+      if (r.field === 'library') return LIBRARY_LABEL[v] ?? v;
       if (r.field === 'asn') return KNOWN_ASNS.find((a) => String(a.asn) === v)?.label ?? `AS${v}`;
       return r.field === 'path' ? q(v) : v;
     };

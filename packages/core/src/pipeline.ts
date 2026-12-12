@@ -1,3 +1,4 @@
+import { classifyAdLibrary } from './ad-library';
 import { allocate, takeCap, type AllocResult } from './allocation';
 import { checkAllowlist } from './allowlist';
 import { aiBlock, evaluatePolicy, type PolicyVerdict } from './ai-policy';
@@ -164,7 +165,7 @@ export async function decide(
     // e o preview de plataforma já saiu pela allowlist/ASN antes de chegar aqui).
     // O próprio site nunca leva 429: rateLimitApplied é false em toda decisão own.
     const own = { ...base, ...scored, rateLimitApplied: false, bucket: null, effectivePct: null };
-    const hit = firstMatchingRule(cfg.rules, { country: input.country, asn: input.asn, host: input.host, path: base.path, score: sc.score, origin: base.trafficOrigin, device: deviceOf(c) });
+    const hit = firstMatchingRule(cfg.rules, { country: input.country, asn: input.asn, host: input.host, path: base.path, score: sc.score, origin: base.trafficOrigin, device: deviceOf(c), library: classifyAdLibrary(input.headers['referer'], q < 0 ? '' : input.path.slice(q)) });
     if (!hit) return { ...own, decision: 'COMPLETA', reason: 'own_host', rule: 'own_host', obs: noObs };
     const obs = { touch: null, capCount: null, ruleId: hit.id };
     // ENCAMINHAR não tem destino no próprio site e não toca o teto: vira COMPLETA.
@@ -180,7 +181,7 @@ export async function decide(
   try {
     // touch ANTES das regras: sem ele não há como saber se é o 1º hit.
     const touch = await ledger.touch(fp, cfg.allocation.ttlSec);
-    const hit = touch === 'returning' ? firstMatchingRule(cfg.rules, { country: input.country, asn: input.asn, host: input.host, path: base.path, score: sc.score, origin: base.trafficOrigin, device: deviceOf(c) }) : null;
+    const hit = touch === 'returning' ? firstMatchingRule(cfg.rules, { country: input.country, asn: input.asn, host: input.host, path: base.path, score: sc.score, origin: base.trafficOrigin, device: deviceOf(c), library: classifyAdLibrary(input.headers['referer'], q < 0 ? '' : input.path.slice(q)) }) : null;
     if (hit) {
       // Regra que casa isenta do rate limit, como a allowlist, mas o veredito fica como foi
       // (policy intacta) e `rateLimitApplied: false` diz ao edge para não aplicar o 429.

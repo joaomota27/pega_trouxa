@@ -2,7 +2,7 @@
  * Vocabulário do painel: tudo que é termo técnico (campo de config, motivo da decisão, entidade de
  * auditoria) vira português simples aqui, num lugar só. O dado cru continua disponível em detalhes.
  */
-import { DEVICE_LABEL, FIELD_LABEL, OP_LABEL, ORIGIN_LABEL, KNOWN_ASNS, ACTION_LABEL, type ActionName } from './rule-builder';
+import { DEVICE_LABEL, LIBRARY_LABEL, FIELD_LABEL, OP_LABEL, ORIGIN_LABEL, KNOWN_ASNS, ACTION_LABEL, type ActionName } from './rule-builder';
 
 /** Campo da config publicada → nome que a pessoa entende. Chave sem entrada aparece como veio. */
 const PATH_LABEL: Record<string, string> = {
@@ -139,11 +139,13 @@ export function describeCondition(cond: unknown, countryName?: (code: string) =>
       const s = String(v);
       if (o.field === 'origin') return ORIGIN_LABEL[s] ?? s;
       if (o.field === 'device') return DEVICE_LABEL[s] ?? s;
+      if (o.field === 'library') return LIBRARY_LABEL[s] ?? s;
       if (o.field === 'asn') return KNOWN_ASNS.find((a) => String(a.asn) === s)?.label ?? `AS${s}`;
       if (o.field === 'country') return countryName?.(s) ?? s;
       if (o.field === 'path') return `“${s}”`;
       return s;
     };
+    if (o.field === 'library' && (o.op === 'exists' || o.op === 'missing')) return o.op === 'exists' ? 'o visitante vier de uma biblioteca de anúncios' : 'o visitante não vier de biblioteca de anúncios';
     if (o.op === 'exists' || o.op === 'missing') return `${f.toLowerCase()} ${op}`;
     const val = Array.isArray(o.value) ? o.value.map(one).join(' ou ') : one(o.value);
     return `${f.toLowerCase()} ${op} ${val}`;

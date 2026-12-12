@@ -5,6 +5,7 @@ export * from './allowlist';
 export * from './score';
 export * from './ai-policy';
 export * from './ledger';
+export * from './ad-library';
 export * from './allocation';
 export * from './memory-ledger';
 export * from './params';
