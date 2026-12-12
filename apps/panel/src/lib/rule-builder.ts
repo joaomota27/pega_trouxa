@@ -140,7 +140,7 @@ export function toFormFields(rows: readonly CondRow[], join: Join): { field: str
 const q = (s: string) => `“${s}”`;
 
 /** Frase em português: o que a regra faz, para o usuário conferir antes de salvar. */
-export function sentence(rows: readonly CondRow[], join: Join, action: ActionName, labelOf?: (field: RuleField, v: string) => string | undefined, target = ''): string {
+export function sentence(rows: readonly CondRow[], join: Join, action: ActionName, labelOf?: (field: RuleField, v: string) => string | undefined, target = '', scope = ''): string {
   const part = (r: CondRow): string => {
     const subject = FIELD_LABEL[r.field].toLowerCase();
     if (r.field === 'library' && VALUELESS.has(r.op)) return r.op === 'exists' ? 'o visitante vier de uma biblioteca de anúncios' : 'o visitante não vier de biblioteca de anúncios';
@@ -159,5 +159,6 @@ export function sentence(rows: readonly CondRow[], join: Join, action: ActionNam
   };
   const glue = join === 'all' ? ' E ' : ' OU ';
   const what = action === 'REDIRECIONAR' ? `redirecionar para ${target.trim() || '…'}` : ACTION_LABEL[action].toLowerCase();
-  return `Quando ${rows.map(part).join(glue)}: ${what}.`;
+  const where = scope.trim() ? ` (só em ${scope.trim()} e abaixo)` : '';
+  return `Quando ${rows.map(part).join(glue)}${where}: ${what}.`;
 }

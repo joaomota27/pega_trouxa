@@ -161,6 +161,23 @@ export interface Rule {
   action: 'COMPLETA' | 'ENCAMINHAR' | 'REDUZIDA' | 'REDIRECIONAR';
   /** só em REDIRECIONAR: https para onde mandar a visita */
   target?: string;
+  /** onde a regra vale: caminho com `/` inicial, sem query; vale nele e abaixo dele. Ausente = site inteiro. */
+  scope?: string;
+}
+
+export const MAX_SCOPE_LEN = 128;
+
+/** Escopo válido: começa com `/`, sem `?`/`#`, sem espaço, até 128. */
+export function isValidScope(v: unknown): v is string {
+  return typeof v === 'string' && v.length >= 1 && v.length <= MAX_SCOPE_LEN && v.startsWith('/') && !/[?#\s]/.test(v);
+}
+
+/** O caminho cai no escopo? Com fronteira de segmento: `/oferta` cobre `/oferta` e `/oferta/x`, não `/oferta2`. */
+export function inScope(scope: string | undefined, path: string): boolean {
+  if (scope === undefined) return true;
+  const s = scope.length > 1 ? scope.replace(/\/+$/, '') : scope;
+  if (s === '/') return true;
+  return path === s || path.startsWith(s + '/');
 }
 
 /** Primeira regra que casa, ou null. Não lança: condição já foi validada na carga. */

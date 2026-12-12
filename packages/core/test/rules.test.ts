@@ -327,6 +327,42 @@ describe('ação REDIRECIONAR', () => {
   });
 });
 
+describe('escopo por caminho (scope)', () => {
+  const sc = (scope: string | undefined, action: Rule['action'] = 'COMPLETA'): Rule => ({ ...rule('e', ANY_HOST, action), ...(scope ? { scope } : {}) });
+  const on = async (scope: string | undefined, path: string) =>
+    (await decide(req({ host: 'meusite.com.br', path }), cfg({ rules: [sc(scope)] }), new MemoryLedger())).reason;
+  it('com escopo, só vale no caminho e abaixo dele', async () => {
+    expect(await on('/oferta', '/oferta')).toBe('rule');
+    expect(await on('/oferta', '/oferta/passo-2')).toBe('rule');
+    expect(await on('/oferta', '/oferta?x=1')).toBe('rule');
+    expect(await on('/oferta', '/obrigado')).toBe('own_host');
+  });
+  it('fronteira de segmento: /oferta não cobre /oferta2', async () => {
+    expect(await on('/oferta', '/oferta2')).toBe('own_host');
+    expect(await on('/oferta/', '/oferta')).toBe('rule');
+  });
+  it('sem escopo (ou "/") vale no site inteiro', async () => {
+    expect(await on(undefined, '/qualquer/coisa')).toBe('rule');
+    expect(await on('/', '/qualquer/coisa')).toBe('rule');
+  });
+  it('escopo vale também em clone (no retorno) e para REDIRECIONAR', async () => {
+    const c = cfg({ rules: [{ ...rule('r', ANY_HOST, 'REDIRECIONAR'), target: 'https://b.example/x', scope: '/oferta' }] });
+    const l = new MemoryLedger();
+    await decide(req({ requestId: 'a', path: '/obrigado' }), c, l);
+    expect((await decide(req({ requestId: 'b', path: '/obrigado' }), c, l)).reason).not.toBe('rule');
+    expect((await decide(req({ requestId: 'c', path: '/oferta' }), c, l)).reason).toBe('rule');
+  });
+  it('config: escopo inválido descarta SÓ a regra, com aviso; válido passa', () => {
+    const issues: string[] = [];
+    const base = { version: 'v', ownHosts: ['a.com'], recoveryUrl: 'https://a.com/r' };
+    const mk = (id: string, scope: unknown) => ({ id, name: id, action: 'COMPLETA', condition: ANY_HOST, scope });
+    const c = parseConfig({ ...base, rules: [mk('1', 'oferta'), mk('2', '/a?b=1'), mk('3', '/a b'), mk('4', '/' + 'x'.repeat(200)), mk('5', 7), mk('6', '/ok')] }, (m) => issues.push(m));
+    expect(c?.rules.map((r) => r.id)).toEqual(['6']);
+    expect(issues).toHaveLength(5);
+    expect(c?.rules[0]?.scope).toBe('/ok');
+  });
+});
+
 describe('regras: campos só de entrada', () => {
   it('lista fechada, sem campos de saída nem origin', () => {
     expect([...RULE_FIELDS]).toEqual(['country', 'asn', 'host', 'path', 'score', 'origin', 'device', 'library']);

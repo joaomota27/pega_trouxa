@@ -129,7 +129,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
 };
 
 /** Condição de regra (JSON publicado) → frase "país for igual a Brasil E …". */
-export function describeCondition(cond: unknown, countryName?: (code: string) => string | undefined): string {
+export function describeCondition(cond: unknown, countryName?: (code: string) => string | undefined, scope?: string | null): string {
   const leaf = (c: unknown): string => {
     const o = c as { field?: string; op?: string; value?: unknown };
     if (!o || typeof o.field !== 'string' || typeof o.op !== 'string') return '?';
@@ -151,9 +151,10 @@ export function describeCondition(cond: unknown, countryName?: (code: string) =>
     return `${f.toLowerCase()} ${op} ${val}`;
   };
   const g = cond as { all?: unknown[]; any?: unknown[] };
-  if (g && Array.isArray(g.all)) return g.all.map(leaf).join(' E ');
-  if (g && Array.isArray(g.any)) return g.any.map(leaf).join(' OU ');
-  return leaf(cond);
+  const where = scope ? ` (só em ${scope} e abaixo)` : '';
+  if (g && Array.isArray(g.all)) return g.all.map(leaf).join(' E ') + where;
+  if (g && Array.isArray(g.any)) return g.any.map(leaf).join(' OU ') + where;
+  return leaf(cond) + where;
 }
 
 export const actionText = (a: string): string => ACTION_LABEL[a as ActionName]?.toLowerCase() ?? a;

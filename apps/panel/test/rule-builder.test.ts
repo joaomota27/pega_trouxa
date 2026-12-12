@@ -13,6 +13,14 @@ describe('campo caminho', () => {
   });
 });
 
+describe('escopo na frase', () => {
+  it('mostra "só em /oferta e abaixo" quando há escopo, nada quando vazio', () => {
+    const rows = [{ field: 'origin' as const, op: 'eq' as const, value: 'meta', values: [] }];
+    expect(sentence(rows, 'all', 'COMPLETA', undefined, '', '/oferta')).toContain('(só em /oferta e abaixo)');
+    expect(sentence(rows, 'all', 'COMPLETA', undefined, '', '  ')).not.toContain('só em');
+  });
+});
+
 describe('REDIRECIONAR na frase', () => {
   it('mostra o destino digitado, ou reticências enquanto vazio', () => {
     const rows = [{ field: 'origin' as const, op: 'eq' as const, value: 'meta', values: [] }];

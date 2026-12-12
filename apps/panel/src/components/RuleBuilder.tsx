@@ -175,6 +175,7 @@ export function RuleBuilder({ action, domains }: { action: (p: ActionState, fd: 
   const [join, setJoin] = useState<Join>('all');
   const [act, setAct] = useState<ActionName>('ENCAMINHAR');
   const [target, setTarget] = useState('');
+  const [scope, setScope] = useState('');
 
   const out = useMemo(() => {
     try {
@@ -190,6 +191,7 @@ export function RuleBuilder({ action, domains }: { action: (p: ActionState, fd: 
     setJoin('all');
     setAct('ENCAMINHAR');
     setTarget('');
+    setScope('');
   };
 
   return (
@@ -240,6 +242,12 @@ export function RuleBuilder({ action, domains }: { action: (p: ActionState, fd: 
         <button type="button" className="small" onClick={() => setRows([...rows, emptyRow()])}>+ Adicionar outra condição</button>
       )}
 
+      <div className="field" style={{ maxWidth: 420, marginTop: 12 }}>
+        <label htmlFor="scope">Vale em (opcional)</label>
+        <input id="scope" name="scope" type="text" value={scope} onChange={(e) => setScope(e.target.value)} placeholder="/oferta" />
+        <p className="hint">Deixe vazio para valer no site inteiro. Preenchido (ex.: <code>/oferta</code>), a regra só vale nessa página e nas que ficam abaixo dela, e não vale em <code>/obrigado</code>, por exemplo. Comece com <code>/</code>, sem domínio.</p>
+      </div>
+
       <p className="step">3. …faça isto</p>
       <div className="field" style={{ maxWidth: 420 }}>
         <select aria-label="Ação" value={act} onChange={(e) => setAct(e.target.value as ActionName)}>
@@ -262,7 +270,7 @@ export function RuleBuilder({ action, domains }: { action: (p: ActionState, fd: 
       <input type="hidden" name="action" value={act} />
 
       <div className="banner info" data-testid="rule-sentence" style={{ marginTop: 14 }}>
-        <span>{out.error ? <>Falta preencher: {out.error}.</> : sentence(rows, join, act, (field, v) => (field === 'country' ? countries.find((c) => c.code === v)?.name : undefined), target)}</span>
+        <span>{out.error ? <>Falta preencher: {out.error}.</> : sentence(rows, join, act, (field, v) => (field === 'country' ? countries.find((c) => c.code === v)?.name : undefined), target, scope)}</span>
       </div>
       <SubmitButton>Criar rascunho</SubmitButton>
     </ActionForm>

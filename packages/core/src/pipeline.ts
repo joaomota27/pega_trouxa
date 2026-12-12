@@ -8,7 +8,7 @@ import { serverFingerprint } from './fingerprint';
 import { inputHash } from './input-hash';
 import { LedgerError, type Ledger, type LedgerErrorCode } from './ledger';
 import { deviceOf, normalize } from './normalize';
-import { firstMatchingRule } from './rule-eval';
+import { firstMatchingRule, inScope } from './rule-eval';
 import { classifyOrigin, type TrafficOrigin } from './traffic-origin';
 import { buildRecoveryUrl, buildRedirectUrl, hopsOf, MAX_HOPS } from './params';
 import { scorePhase1, type SignalName } from './score';
@@ -196,7 +196,9 @@ export async function decide(
   // Regras da requisição. `dvr` conta os saltos do sistema (recuperação e REDIRECIONAR): com MAX_HOPS feitos,
   // as REDIRECIONAR não valem mais (evita laço entre domínios seus).
   const ruleRow = { country: input.country, asn: input.asn, host: input.host, path: base.path, score: sc.score, origin: base.trafficOrigin, device: deviceOf(c), library: classifyAdLibrary(input.headers['referer'], q < 0 ? '' : input.path.slice(q)) };
-  const rules = hopsOf(base.search) >= MAX_HOPS ? cfg.rules.filter((r) => r.action !== 'REDIRECIONAR') : cfg.rules;
+  const hopsDone = hopsOf(base.search) >= MAX_HOPS;
+  // Escopo por caminho: regra com `scope` só entra onde o caminho está dentro dele.
+  const rules = cfg.rules.filter((r) => inScope(r.scope, base.path) && !(hopsDone && r.action === 'REDIRECIONAR'));
 
   if (origin === 'own') {
     // Regras valem também no próprio site, e aqui TAMBÉM no 1º hit (sem ledger: é o espião quem

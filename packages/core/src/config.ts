@@ -3,7 +3,7 @@ import { invalidIpEntry, type AllowConfig } from './allowlist';
 import type { PolicyConfig } from './ai-policy';
 import { isOwnHost } from './clone';
 import { buildRedirectUrl } from './params';
-import { parseCondition, type Rule } from './rule-eval';
+import { isValidScope, parseCondition, type Rule } from './rule-eval';
 import { TRAFFIC_ORIGINS, type TrafficOrigin } from './traffic-origin';
 import { DEFAULT_WEIGHTS, type SignalName, type Weights } from './score';
 import type { PolicyAction } from './types';
@@ -122,9 +122,14 @@ function parseRules(raw: unknown, onIssue: (m: string) => void): Rule[] {
       onIssue(`${label}: REDIRECIONAR exige target https válido; regra ignorada`);
       continue;
     }
+    if (o['scope'] !== undefined && o['scope'] !== null && !isValidScope(o['scope'])) {
+      onIssue(`${label}: scope inválido (começa com /, sem ? nem espaço, até 128); regra ignorada`);
+      continue;
+    }
     try {
       const rule: Rule = { id: o['id'], name: o['name'], action: o['action'], condition: parseCondition(o['condition']) };
       if (o['action'] === 'REDIRECIONAR') rule.target = o['target'] as string;
+      if (typeof o['scope'] === 'string') rule.scope = o['scope'];
       out.push(rule);
     } catch (e) {
       onIssue(`${label}: ${e instanceof Error ? e.message : String(e)}; regra ignorada`);

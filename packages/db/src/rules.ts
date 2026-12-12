@@ -1,4 +1,4 @@
-import { buildRedirectUrl, classifyAdLibrary, classifyOrigin, deviceFromHeaders, evalCondition, parseCondition } from '@desvio/core';
+import { buildRedirectUrl, classifyAdLibrary, inScope, isValidScope, classifyOrigin, deviceFromHeaders, evalCondition, parseCondition } from '@desvio/core';
 import { recordAudit, type Actor } from './audit';
 import { json, type Sql } from './sql';
 
@@ -10,6 +10,8 @@ export interface RuleRow {
   action: 'COMPLETA' | 'ENCAMINHAR' | 'REDUZIDA' | 'REDIRECIONAR';
   /** só em REDIRECIONAR */
   target: string | null;
+  /** onde a regra vale (caminho); nulo = site inteiro */
+  scope: string | null;
   status: 'draft' | 'dry_run' | 'active';
   dry_run_at: Date | null;
   dry_run_matched: number | null;
@@ -17,7 +19,7 @@ export interface RuleRow {
 
 export class RuleError extends Error {
   constructor(
-    readonly code: 'dry_run_required' | 'not_found' | 'bad_order' | 'bad_target',
+    readonly code: 'dry_run_required' | 'not_found' | 'bad_order' | 'bad_target' | 'bad_scope',
     message: string,
   ) {
     super(message);
@@ -33,23 +35,32 @@ export function cleanTarget(action: RuleRow['action'], target: string | null | u
   return t;
 }
 
+/** Escopo vazio = site inteiro (null). Preenchido precisa ser um caminho válido. */
+export function cleanScope(scope: string | null | undefined): string | null {
+  const t = (scope ?? '').trim();
+  if (t === '') return null;
+  if (!isValidScope(t)) throw new RuleError('bad_scope', 'o campo "Vale em" começa com / e não leva ? nem espaço (ex.: /oferta)');
+  return t;
+}
+
 export const listRules = (q: Sql): Promise<RuleRow[]> => q.query<RuleRow>('select * from rules order by position');
 
 export async function createRule(
   q: Sql,
   actor: Actor,
-  r: { name: string; condition: unknown; action: RuleRow['action']; target?: string | null },
+  r: { name: string; condition: unknown; action: RuleRow['action']; target?: string | null; scope?: string | null },
 ): Promise<RuleRow> {
   const condition = parseCondition(r.condition);
   const target = cleanTarget(r.action, r.target);
+  const scope = cleanScope(r.scope);
   return q.tx(async (t) => {
     const [row] = await t.query<RuleRow>(
-      `insert into rules (position, name, condition, action, target)
-       values ((select coalesce(max(position), 0) + 1 from rules), $1, $2::jsonb, $3, $4) returning *`,
-      [r.name, json(condition), r.action, target],
+      `insert into rules (position, name, condition, action, target, scope)
+       values ((select coalesce(max(position), 0) + 1 from rules), $1, $2::jsonb, $3, $4, $5) returning *`,
+      [r.name, json(condition), r.action, target, scope],
     );
     if (!row) throw new Error('insert sem retorno');
-    await recordAudit(t, { actor, entity: 'rule', entityId: row.id, action: 'create', before: null, after: { name: r.name, condition, action: r.action, ...(target ? { target } : {}), status: 'draft' } });
+    await recordAudit(t, { actor, entity: 'rule', entityId: row.id, action: 'create', before: null, after: { name: r.name, condition, action: r.action, ...(target ? { target } : {}), ...(scope ? { scope } : {}), status: 'draft' } });
     return row;
   });
 }
@@ -81,7 +92,7 @@ export async function updateRule(
   q: Sql,
   actor: Actor,
   id: string,
-  patch: { name?: string; condition?: unknown; action?: RuleRow['action']; target?: string | null },
+  patch: { name?: string; condition?: unknown; action?: RuleRow['action']; target?: string | null; scope?: string | null },
 ): Promise<void> {
   const validated = patch.condition === undefined ? undefined : parseCondition(patch.condition);
   return q.tx(async (t) => {
@@ -89,12 +100,13 @@ export async function updateRule(
     if (!cur) throw new RuleError('not_found', id);
     const action = patch.action ?? cur.action;
     const target = cleanTarget(action, patch.target === undefined ? cur.target : patch.target);
-    const next = { name: patch.name ?? cur.name, condition: validated ?? cur.condition, action, target };
+    const scope = patch.scope === undefined ? cur.scope : cleanScope(patch.scope);
+    const next = { name: patch.name ?? cur.name, condition: validated ?? cur.condition, action, target, scope };
     await t.query(
-      `update rules set name = $2, condition = $3::jsonb, action = $4, target = $5, status = 'draft', dry_run_at = null, dry_run_matched = null, updated_at = now() where id = $1`,
-      [id, next.name, json(next.condition), next.action, next.target],
+      `update rules set name = $2, condition = $3::jsonb, action = $4, target = $5, scope = $6, status = 'draft', dry_run_at = null, dry_run_matched = null, updated_at = now() where id = $1`,
+      [id, next.name, json(next.condition), next.action, next.target, next.scope],
     );
-    await recordAudit(t, { actor, entity: 'rule', entityId: id, action: 'update', before: { name: cur.name, condition: cur.condition, action: cur.action, target: cur.target, status: cur.status }, after: { ...next, status: 'draft' } });
+    await recordAudit(t, { actor, entity: 'rule', entityId: id, action: 'update', before: { name: cur.name, condition: cur.condition, action: cur.action, target: cur.target, scope: cur.scope, status: cur.status }, after: { ...next, status: 'draft' } });
   });
 }
 
@@ -139,7 +151,7 @@ export async function dryRunRule(q: Sql, actor: Actor, id: string, hours = 24): 
     `select ${DRY_RUN_COLUMNS} from decision_log where ts >= now() - make_interval(hours => $1) order by ts desc limit 20000`,
     [hours],
   );
-  const matched = rows.filter((r) => evalCondition(cond, { ...r, origin: classifyOrigin(typeof r['search'] === 'string' ? r['search'] : ''), device: deviceOfRow(r['headers']), library: classifyAdLibrary(typeof r['referer'] === 'string' ? r['referer'] : undefined, typeof r['search'] === 'string' ? r['search'] : '') })).length;
+  const matched = rows.filter((r) => inScope(rule.scope ?? undefined, typeof r['path'] === 'string' ? r['path'].split('?')[0]! : '/') && evalCondition(cond, { ...r, origin: classifyOrigin(typeof r['search'] === 'string' ? r['search'] : ''), device: deviceOfRow(r['headers']), library: classifyAdLibrary(typeof r['referer'] === 'string' ? r['referer'] : undefined, typeof r['search'] === 'string' ? r['search'] : '') })).length;
   await recordDryRun(q, actor, id, matched);
   return { matched, total: rows.length, windowHours: hours };
 }

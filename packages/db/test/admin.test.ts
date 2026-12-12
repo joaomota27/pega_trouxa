@@ -187,6 +187,29 @@ describe('dry-run real', () => {
     await expect(q.query(`update rules set target = null where id = $1`, [r.id])).rejects.toThrow();
   });
 
+  it('escopo: grava, recusa inválido, o banco também, e o dry-run só conta dentro do caminho', async () => {
+    const cond = { field: 'host', op: 'contains', value: '.' };
+    await expect(createRule(q, ACTOR, { name: 'x', condition: cond, action: 'COMPLETA', scope: 'oferta' })).rejects.toMatchObject({ code: 'bad_scope' });
+    await expect(createRule(q, ACTOR, { name: 'x', condition: cond, action: 'COMPLETA', scope: '/a?b=1' })).rejects.toMatchObject({ code: 'bad_scope' });
+    const vazio = await createRule(q, ACTOR, { name: 'inteiro', condition: cond, action: 'COMPLETA', scope: '  ' });
+    expect(vazio.scope).toBeNull();
+    const r = await createRule(q, ACTOR, { name: 'oferta', condition: cond, action: 'COMPLETA', scope: '/oferta' });
+    expect(r.scope).toBe('/oferta');
+    await expect(q.query(`update rules set scope = 'sem-barra' where id = $1`, [r.id])).rejects.toThrow();
+    const mk = (id: string, path: string) =>
+      q.query(
+        `insert into decision_log (ts, request_id, host, path, fp, score, decision, reason, rule, origin, action, status,
+           policy_action, input_hash, config_version, input, record)
+         values (now(), $1, 'clone.io', $2, 'fp', 0, 'COMPLETA', 'first_hit', 'r', 'clone', 'served', 200, 'allow', 'h', 'v', '{}', '{}')`,
+        [id, path],
+      );
+    await mk('s1', '/oferta');
+    await mk('s2', '/oferta/x');
+    await mk('s3', '/obrigado');
+    expect(await dryRunRule(q, ACTOR, r.id)).toEqual({ matched: 2, total: 3, windowHours: 24 });
+    expect(await dryRunRule(q, ACTOR, vazio.id)).toEqual({ matched: 3, total: 3, windowHours: 24 });
+  });
+
   it('condição inválida nem entra no banco', async () => {
     await expect(createRule(q, ACTOR, { name: 'x', condition: { field: 'ip', op: 'eq', value: 1 }, action: 'COMPLETA' })).rejects.toThrow();
     expect(await listRules(q)).toHaveLength(0);

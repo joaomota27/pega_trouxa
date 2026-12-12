@@ -17,7 +17,7 @@ export async function createRuleAction(_p: ActionState, fd: FormData): Promise<A
     const action = str(fd, 'action');
     if (action !== 'COMPLETA' && action !== 'ENCAMINHAR' && action !== 'REDUZIDA' && action !== 'REDIRECIONAR') return fail('Ação inválida.');
     const condition = buildCondition({ field: str(fd, 'field'), op: str(fd, 'op'), value: str(fd, 'value'), advanced: str(fd, 'advanced') });
-    await createRule(sql(), actorOf(user), { name, condition, action, target: action === 'REDIRECIONAR' ? str(fd, 'target') : null });
+    await createRule(sql(), actorOf(user), { name, condition, action, target: action === 'REDIRECIONAR' ? str(fd, 'target') : null, scope: str(fd, 'scope') || null });
     refresh();
     return done('Regra criada como rascunho. Rode o dry-run antes de ativar.');
   } catch (e) {
