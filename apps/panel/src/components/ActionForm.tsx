@@ -16,11 +16,14 @@ export function ActionForm({
   children,
   className,
   resetOnSuccess = true,
+  onSuccess,
 }: {
   action: (prev: ActionState, fd: FormData) => Promise<ActionState>;
   children: ReactNode;
   className?: string;
   resetOnSuccess?: boolean;
+  /** para formulários com estado próprio (React não zera o que ele controla): chamado após o sucesso */
+  onSuccess?: () => void;
 }) {
   const [state, formAction] = useActionState(action, null);
   const [pending, start] = useTransition();
@@ -28,6 +31,8 @@ export function ActionForm({
 
   useEffect(() => {
     if (state?.ok && resetOnSuccess) ref.current?.reset();
+    if (state?.ok) onSuccess?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, resetOnSuccess]);
 
   return (

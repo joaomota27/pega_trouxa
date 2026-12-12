@@ -115,3 +115,11 @@ code { font-family: var(--mono); font-size: 12.5px; background: var(--surface-2)
 .skeleton { background: var(--border); border-radius: 6px; opacity: .55; animation: skeleton-pulse 1.2s ease-in-out infinite; }
 @keyframes skeleton-pulse { 50% { opacity: .22; } }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+
+/* construtor de regras (components/RuleBuilder.tsx) */
+.step { font-weight: 600; margin: 18px 0 8px; }
+.cond { margin-bottom: 8px; }
+.join { margin: 6px 0; max-width: 260px; }
+.stack { display: flex; flex-direction: column; gap: 6px; }
+.checks { max-height: 170px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.check { display: flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
