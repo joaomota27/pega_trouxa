@@ -42,6 +42,12 @@ describe('código das cópias a partir do snapshot publicado', () => {
     expect(on.ok && off.ok && on.tag !== off.tag).toBe(true);
   });
 
+  it('o código também ignora hosts safe (não redireciona nem avisa lá), sem pô-los em ownHosts', () => {
+    const a = snippetFromSnapshot(snap({ safeHosts: ['seguro.example'] }), EDGE);
+    const b = snippetFromSnapshot(snap(), EDGE);
+    expect(a.ok && b.ok && a.tag !== b.tag).toBe(true);
+  });
+
   it('sem EDGE_URL: erro claro, não exceção', () => {
     expect(snippetFromSnapshot(snap(), undefined)).toMatchObject({ ok: false });
   });

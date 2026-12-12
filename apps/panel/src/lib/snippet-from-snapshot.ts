@@ -18,7 +18,7 @@ export function snippetFromSnapshot(snap: DesvioConfig | null, edge: string | un
     go.hash = '';
     const pct = Math.min(100, Math.max(0, Math.round(snap.allocation.globalPct)));
     const paused = snap.allocation.paused === true;
-    const b = buildSnippet({ edge: edge.replace(/\/$/, ''), go: go.toString(), pct, paused, v: snap.snippetCurrentVersion, ownHosts: [...snap.ownHosts] });
+    const b = buildSnippet({ edge: edge.replace(/\/$/, ''), go: go.toString(), pct, paused, v: snap.snippetCurrentVersion, ownHosts: [...snap.ownHosts, ...(snap.safeHosts ?? [])] });
     return { ok: true, tag: b.tag, bytes: b.bytes, version: snap.snippetCurrentVersion, pct, paused, configVersion: snap.version };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };

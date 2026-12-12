@@ -76,6 +76,8 @@ export interface BeaconRules {
   currentVersion?: number;
   /** domínios próprios: beacon com host próprio é lixo */
   ownHosts: readonly string[];
+  /** domínios de página segura: beacon com host safe é lixo, como o próprio */
+  safeHosts?: readonly string[];
 }
 
 /** Formato ÚNICO de rcid, do snippet e do edge: `rc_` + instante base36 + hash base36. */
@@ -124,6 +126,7 @@ export function parseBeacon(text: string, rules: BeaconRules): BeaconParse {
   const host = o['host'];
   if (typeof host !== 'string' || host === '' || host.length > 253) return { ok: false, reason: 'bad_host' };
   if (isOwnHost(host, rules.ownHosts)) return { ok: false, reason: 'own_host' };
+  if (isOwnHost(host, rules.safeHosts ?? [])) return { ok: false, reason: 'safe_host' };
 
   const b = o['b'];
   if (typeof b !== 'number' || !Number.isInteger(b) || b < 0 || b > 99) return { ok: false, reason: 'bad_b' };

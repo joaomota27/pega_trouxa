@@ -8,6 +8,7 @@ import { DEVICE_LABEL, LIBRARY_LABEL, FIELD_LABEL, OP_LABEL, ORIGIN_LABEL, KNOWN
 const PATH_LABEL: Record<string, string> = {
   version: 'Versão da configuração',
   ownHosts: 'Seus sites',
+  safeHosts: 'Domínios de página segura',
   recoveryUrl: 'Página de recuperação',
   rules: 'Regras ativas',
   variant: 'Versão reduzida da página',
@@ -56,8 +57,8 @@ export function pathLabel(path: string): string {
     return `Quanto desviar · ${ORIGIN_LABEL[o] ?? o}`;
   }
   if (path === 'allocation.originPct') return 'Quanto desviar por origem';
-  if (path.startsWith('decoys.')) return `Página sem preço · ${path.slice('decoys.'.length)}`;
-  if (path === 'decoys') return 'Páginas sem preço';
+  if (path.startsWith('safePages.')) return `Página segura · ${path.slice('safePages.'.length)}`;
+  if (path === 'safePages') return 'Páginas seguras';
   if (path.startsWith('weights.')) return `Peso do sinal: ${signalLabel(path.slice('weights.'.length))}`;
   if (path.startsWith('variant.')) return `Versão reduzida · ${path.slice('variant.'.length) === 'param' ? 'parâmetro' : 'valor'}`;
   return path;

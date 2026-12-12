@@ -28,7 +28,7 @@ export default async function OverviewPage() {
 
   const alloc = (settings['allocation'] ?? {}) as { globalPct?: number };
   const steps: Array<{ done: boolean; what: string; why: string; href: string; cta: string }> = [
-    { done: domains.length > 0, what: 'Cadastre o seu site', why: 'Diga ao sistema quais endereços são seus. Quem abrir a página em qualquer outro endereço é tratado como cópia.', href: '/dominios', cta: 'Cadastrar site' },
+    { done: domains.some((d) => d.kind === 'own'), what: 'Cadastre o seu site', why: 'Diga ao sistema quais endereços são seus. Quem abrir a página em qualquer outro endereço é tratado como cópia.', href: '/dominios', cta: 'Cadastrar site' },
     { done: typeof settings['recoveryUrl'] === 'string' && settings['recoveryUrl'] !== '', what: 'Diga para onde mandar quem estiver numa cópia', why: 'É a página que recebe de volta os visitantes que estão em cópias do seu site.', href: '/dominios', cta: 'Definir página' },
     { done: pend.activeVersion !== null, what: 'Publique', why: 'Nada vale no ar enquanto você não publicar. É o botão que liga tudo.', href: '/publicar', cta: 'Publicar' },
     { done: beacons.beacons > 0, what: 'Cole o código nas suas páginas', why: 'O código vai dentro da página e avisa quando alguém abre uma cópia. Marcamos como feito quando o primeiro aviso chegar.', href: '/dominios', cta: 'Pegar o código' },

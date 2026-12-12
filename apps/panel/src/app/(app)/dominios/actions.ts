@@ -1,6 +1,6 @@
 'use server';
 
-import { addDomain, removeDomain, setDomainDecoy, setDomainEnabled, updateSettings } from '@desvio/db';
+import { addDomain, removeDomain, setDomainSafeUrl, setDomainEnabled, updateSettings } from '@desvio/db';
 import { revalidatePath } from 'next/cache';
 import { ensureRoute, removeRoute } from '@/lib/cf-routes';
 import { checkDecoy } from '@/lib/decoy-check';
@@ -14,7 +14,7 @@ const refresh = () => revalidatePath('/', 'layout');
 export async function addDomainAction(_p: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireAdmin();
   try {
-    const d = await addDomain(sql(), actorOf(user), str(fd, 'host'), str(fd, 'label') || undefined);
+    const d = await addDomain(sql(), actorOf(user), str(fd, 'host'), str(fd, 'label') || undefined, str(fd, 'kind') === 'safe' ? 'safe' : 'own');
     refresh();
     const target = env.routes();
     if (!target) return done(`${d.host} adicionado. A ligação automática com a Cloudflare não está configurada (CF_API_TOKEN): crie a rota por lá. Depois clique em Publicar.`);
@@ -93,19 +93,19 @@ export async function saveSnippetAction(_p: ActionState, fd: FormData): Promise<
 }
 
 /** Grava a página sem preço do domínio depois de conferir que abre e que NÃO é igual à completa. Vazio limpa. */
-export async function saveDecoyAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+export async function saveSafeUrlAction(_p: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireAdmin();
   try {
     const host = str(fd, 'host');
-    const url = str(fd, 'decoyUrl');
+    const url = str(fd, 'safeUrl');
     if (url === '') {
-      await setDomainDecoy(sql(), actorOf(user), host, null);
+      await setDomainSafeUrl(sql(), actorOf(user), host, null);
       refresh();
       return done('Página sem preço removida. Em REDUZIDA vale a versão por parâmetro, se houver.');
     }
     const c = await checkDecoy(`https://${host}/`, url);
     if (!c.ok) return fail(c.error);
-    await setDomainDecoy(sql(), actorOf(user), host, url);
+    await setDomainSafeUrl(sql(), actorOf(user), host, url);
     refresh();
     return done(c.warning ? `Salva. ${c.warning}` : 'Página sem preço salva. Clique em Publicar para valer no ar.');
   } catch (e) {

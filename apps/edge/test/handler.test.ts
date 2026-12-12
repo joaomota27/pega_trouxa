@@ -456,7 +456,8 @@ describe('edge: página alternativa (decoy)', () => {
   const cfgD = (over: Partial<DesvioConfig> = {}): DesvioConfig => ({
     ...CFG,
     variant: { param: 'dv', value: 'r' },
-    decoys: { 'meusite.com.br': DECOY },
+    safeHosts: ['semprecos.example'],
+    safePages: { 'meusite.com.br': DECOY },
     allocation: { ...CFG.allocation, globalPct: 0 },
     rules: [{ id: 'red', name: 'r', action: 'REDUZIDA' as const, condition: { field: 'path' as const, op: 'contains' as const, value: '/oferta' } }],
     ...over,
@@ -500,8 +501,44 @@ describe('edge: página alternativa (decoy)', () => {
   });
   it('sem decoy para o host, vale a variante por query como antes', async () => {
     const seen: string[] = [];
-    const { call } = setup({ cfg: cfgD({ decoys: {} }), upstream: (r) => (seen.push(r.url), new URL(r.url).searchParams.get('dv') === 'r' ? html('VARIANTE') : html('COMPLETA')) });
+    const { call } = setup({ cfg: cfgD({ safePages: {} }), upstream: (r) => (seen.push(r.url), new URL(r.url).searchParams.get('dv') === 'r' ? html('VARIANTE') : html('COMPLETA')) });
     expect(await (await call('https://meusite.com.br/oferta')).text()).toBe('VARIANTE');
+  });
+});
+
+describe('edge: host de página segura (kind safe)', () => {
+  const cfgS = (): DesvioConfig => ({
+    ...CFG,
+    safeHosts: ['seguro.example'],
+    allocation: { ...CFG.allocation, globalPct: 100 },
+    rules: [{ id: 'tudo', name: 'tudo', action: 'REDIRECIONAR' as const, target: 'https://b.example/x', condition: { field: 'host' as const, op: 'contains' as const, value: '.' } }],
+  });
+  it('chegada em host safe serve a página do host e não decide nada: sem regra, sem 302, sem linha de decisão', async () => {
+    const { call, rows } = setup({ cfg: cfgS(), upstream: () => new Response('SEGURA', { headers: { 'content-type': 'text/html' } }) });
+    for (let i = 0; i < 3; i++) {
+      const r = await call('https://seguro.example/?fbclid=1&utm_source=fb', { 'user-agent': 'python-requests/2.31' });
+      expect(r.status).toBe(200);
+      expect(await r.text()).toBe('SEGURA');
+    }
+    const w = await call('https://x.seguro.example/oferta');
+    expect(w.status).toBe(200);
+    expect(rows.filter((x) => x.kind === 'decision')).toHaveLength(0);
+  });
+  it('a mesma regra segue valendo num host próprio (controle)', async () => {
+    const { call } = setup({ cfg: cfgS() });
+    expect((await call('https://meusite.com.br/')).status).toBe(302);
+  });
+  it('beacon cujo host é safe é rejeitado (safe_host), como o próprio', async () => {
+    const { call, rows } = setup({ cfg: cfgS() });
+    const b = JSON.stringify({ v: 3, host: 'seguro.example', b: 31, d: 1, tz: 'America/Sao_Paulo', sw: 390, atr: '' });
+    await call('https://edge.example/o', { 'content-type': 'text/plain' }, { method: 'POST', body: b });
+    expect(rows.at(-1)).toMatchObject({ kind: 'beacon', ok: false, reason: 'safe_host' });
+  });
+  it('não vaza dvr nem __v para a origem do host safe', async () => {
+    const seen: string[] = [];
+    const { call } = setup({ cfg: cfgS(), upstream: (r) => (seen.push(r.url), new Response('x', { headers: { 'content-type': 'text/html' } })) });
+    await call('https://seguro.example/?dvr=1&__v=2&a=1');
+    expect(seen[0]).toBe('https://seguro.example/?a=1');
   });
 });
 

@@ -140,20 +140,45 @@ describe('excluir regra', () => {
   });
 });
 
-describe('página alternativa por domínio', () => {
-  it('grava, limpa, recusa não-https, o banco também, e entra na config publicada', async () => {
-    const { addDomain, setDomainDecoy, buildConfig, updateSettings } = await import('../src');
+describe('domínio safe e página segura', () => {
+  it('tipo safe: nunca em ownHosts, sem sobreposição, e a página segura só aponta para host safe', async () => {
+    const { addDomain, setDomainSafeUrl, buildConfig, updateSettings } = await import('../src');
     await addDomain(q, ACTOR, 'meusite.com.br');
     await updateSettings(q, ACTOR, { recoveryUrl: 'https://meusite.com.br/lp' });
-    await setDomainDecoy(q, ACTOR, 'meusite.com.br', 'https://sem.example/oferta');
-    expect((await listDomains(q))[0]?.decoy_url).toBe('https://sem.example/oferta');
-    await expect(setDomainDecoy(q, ACTOR, 'meusite.com.br', 'http://x.example')).rejects.toMatchObject({ code: 'bad_decoy' });
-    await expect(setDomainDecoy(q, ACTOR, 'meusite.com.br', 'https://a b.example')).rejects.toMatchObject({ code: 'bad_decoy' });
-    await expect(setDomainDecoy(q, ACTOR, 'nao.existe.com', 'https://x.example')).rejects.toMatchObject({ code: 'not_found' });
-    await expect(q.query(`update domains set decoy_url = 'ftp://x' where host = 'meusite.com.br'`)).rejects.toThrow();
-    expect((await buildConfig(q)).decoys).toEqual({ 'meusite.com.br': 'https://sem.example/oferta' });
-    await setDomainDecoy(q, ACTOR, 'meusite.com.br', '  ');
-    expect((await listDomains(q))[0]?.decoy_url).toBeNull();
+    // host safe não pode ser (nem conter, nem estar sob) um site próprio
+    await expect(addDomain(q, ACTOR, 'loja.meusite.com.br', undefined, 'safe')).rejects.toMatchObject({ code: 'overlap' });
+    await expect(addDomain(q, ACTOR, 'meusite.com.br', undefined, 'safe')).rejects.toMatchObject({ code: 'exists' });
+    // sem domínio safe cadastrado, a URL é recusada
+    await expect(setDomainSafeUrl(q, ACTOR, 'meusite.com.br', 'https://seguro.example/p')).rejects.toMatchObject({ code: 'bad_safe_url' });
+    await addDomain(q, ACTOR, 'seguro.example', 'página segura', 'safe');
+    await expect(addDomain(q, ACTOR, 'meusite.com.br.seguro.example', undefined, 'own')).rejects.toMatchObject({ code: 'overlap' });
+    await expect(setDomainSafeUrl(q, ACTOR, 'meusite.com.br', 'http://seguro.example/p')).rejects.toMatchObject({ code: 'bad_safe_url' });
+    await expect(setDomainSafeUrl(q, ACTOR, 'meusite.com.br', 'https://outro.example/p')).rejects.toMatchObject({ code: 'bad_safe_url' });
+    await expect(setDomainSafeUrl(q, ACTOR, 'seguro.example', 'https://seguro.example/p')).rejects.toMatchObject({ code: 'bad_safe_url' });
+    await expect(setDomainSafeUrl(q, ACTOR, 'nao.existe.com', 'https://seguro.example/p')).rejects.toMatchObject({ code: 'not_found' });
+    await setDomainSafeUrl(q, ACTOR, 'meusite.com.br', 'https://seguro.example/oferta');
+    const doms = await listDomains(q);
+    expect(doms.find((d) => d.host === 'meusite.com.br')).toMatchObject({ kind: 'own', safe_url: 'https://seguro.example/oferta' });
+    expect(doms.find((d) => d.host === 'seguro.example')).toMatchObject({ kind: 'safe', safe_url: null });
+    const cfg = await buildConfig(q);
+    expect(cfg.ownHosts).toEqual(['meusite.com.br']);
+    expect(cfg.safeHosts).toEqual(['seguro.example']);
+    expect(cfg.safePages).toEqual({ 'meusite.com.br': 'https://seguro.example/oferta' });
+    // o banco também recusa: domínio safe com safe_url, e kind inválido
+    await expect(q.query(`update domains set safe_url = 'https://x.example' where host = 'seguro.example'`)).rejects.toThrow();
+    await expect(q.query(`update domains set kind = 'outro' where host = 'seguro.example'`)).rejects.toThrow();
+  });
+
+  it('desligar o domínio safe que uma página segura usa bloqueia o publish (ConfigError); limpar a página libera', async () => {
+    const { addDomain, setDomainSafeUrl, setDomainEnabled, buildConfig, updateSettings } = await import('../src');
+    await addDomain(q, ACTOR, 'meusite.com.br');
+    await addDomain(q, ACTOR, 'seguro.example', undefined, 'safe');
+    await updateSettings(q, ACTOR, { recoveryUrl: 'https://meusite.com.br/lp' });
+    await setDomainSafeUrl(q, ACTOR, 'meusite.com.br', 'https://seguro.example/p');
+    await setDomainEnabled(q, ACTOR, 'seguro.example', false);
+    await expect(buildConfig(q)).rejects.toThrow(/não é um domínio do tipo safe/);
+    await setDomainSafeUrl(q, ACTOR, 'meusite.com.br', null);
+    expect((await buildConfig(q)).safePages).toEqual({});
   });
 });
 

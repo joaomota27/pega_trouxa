@@ -2,7 +2,8 @@ import {
   beaconConsistent,
   checkAllowlist,
   decide,
-  decoyFor,
+  isSafeHost,
+  safePageFor,
   normalize,
   parseBeacon,
   PREVIEW_PARAM,
@@ -148,6 +149,7 @@ async function handleBeacon(request: Request, url: URL, cfg: DesvioConfig | null
     minVersion: cfg.snippetMinVersion,
     currentVersion: cfg.snippetCurrentVersion,
     ownHosts: cfg.ownHosts,
+    safeHosts: cfg.safeHosts,
   });
   ctx.waitUntil(
     d.sink
@@ -210,7 +212,7 @@ async function enforce(
 
   if (rec.decision === 'REDUZIDA') {
     // Página alternativa do domínio tem prioridade; sem ela, a variante por query (como antes).
-    const decoy = decoyFor(cfg, rec.host);
+    const decoy = safePageFor(cfg, rec.host);
     const page = decoy ? await fetchDecoy(decoy, d) : cfg.variant ? await fetchVariant(request, cfg.variant, d) : null;
     if (page) return { res: noStoreHtml(page), action: 'reduced' };
     // Sem página/variante utilizável: o visitante recebe a página completa e o log diz isso (REDUZIDA + served).
@@ -229,6 +231,8 @@ export function createHandler(d: Deps) {
     }
     // Sem config válida o edge é transparente: nunca redireciona às cegas.
     if (!cfg) return d.upstream(request);
+    // Host de página segura: serve a página do host e NÃO decide nada (sem regra, alocação, score, política nem log de decisão).
+    if (isSafeHost(cfg, url.hostname)) return noStoreHtml(await d.upstream(withoutVariantParam(request, cfg.variant)));
 
     const input = toInput(request, url, d);
     let rec: DecisionRecord;

@@ -5,7 +5,7 @@ import { sql } from '@/lib/db';
 import { env } from '@/lib/env';
 import { snippetFromSnapshot } from '@/lib/snippet-from-snapshot';
 import { requireUser } from '@/lib/session';
-import { addDomainAction, removeDomainAction, saveDecoyAction, saveRecoveryAction, saveSnippetAction, saveVariantAction, toggleDomainAction } from './actions';
+import { addDomainAction, removeDomainAction, saveSafeUrlAction, saveRecoveryAction, saveSnippetAction, saveVariantAction, toggleDomainAction } from './actions';
 
 export const metadata = { title: 'Meus sites e código' };
 export const dynamic = 'force-dynamic';
@@ -39,17 +39,18 @@ export default async function DomainsPage() {
         {domains.length > 0 && (
           <div className="tablewrap">
             <table>
-              <thead><tr><th>Site</th><th>Anotação</th><th>Situação</th>{admin && <th />}</tr></thead>
+              <thead><tr><th>Site</th><th>Tipo</th><th>Anotação</th><th>Situação</th>{admin && <th />}</tr></thead>
               <tbody>
                 {domains.map((d) => (
                   <tr key={d.id}>
                     <td><span className="mono">{d.host}</span> <span className="muted">e todos os subdomínios</span></td>
+                    <td><Badge kind={d.kind === 'safe' ? 'reduced' : 'allow'}>{d.kind === 'safe' ? 'página segura' : 'meu site'}</Badge></td>
                     <td className="muted">{d.label ?? '—'}</td>
                     <td><Badge kind={d.enabled ? 'active' : 'draft'}>{d.enabled ? 'ativo' : 'desligado'}</Badge></td>
                     {admin && (
                       <td>
                         <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-                          {d.enabled && (
+                          {d.enabled && d.kind === 'own' && (
                             <>
                               <a className="btn small" href={`https://${d.host}/?__v=2`} target="_blank" rel="noopener noreferrer" title="Abre o site como um espião veria: a versão reduzida">Ver como espião</a>
                               <a className="btn small" href={`https://${d.host}/?__v=1`} target="_blank" rel="noopener noreferrer" title="Abre a página completa, ignorando as regras">Ver completa</a>
@@ -77,6 +78,8 @@ export default async function DomainsPage() {
           <ActionForm action={addDomainAction}>
             <div className="row" style={{ marginTop: 14 }}>
               <div className="field"><label htmlFor="host">Link do seu site</label><input id="host" name="host" type="text" placeholder="https://meusite.com.br" required /></div>
+              <div className="field"><label htmlFor="kind">Tipo</label>
+                <select id="kind" name="kind" defaultValue="own"><option value="own">Meu site</option><option value="safe">Domínio da página segura</option></select></div>
               <div className="field"><label htmlFor="label">Anotação (opcional)</label><input id="label" name="label" type="text" /></div>
               <SubmitButton>Adicionar</SubmitButton>
             </div>
@@ -95,22 +98,22 @@ export default async function DomainsPage() {
         </ActionForm>
       </div>
 
-      {domains.length > 0 && (
+      {domains.some((d) => d.kind === 'own') && (
         <div className="card">
-          <h2>Opcional: página sem preço (por site)</h2>
+          <h2>Opcional: página segura (por site)</h2>
           <p className="muted">
             Quando uma regra pedir a versão reduzida de um site, o visitante recebe <b>esta página</b> no lugar da completa. Cole o endereço de uma página sua
-            que não mostre o preço. Ela vale por site e tem prioridade sobre a versão por parâmetro (abaixo). O painel confere se a página abre e se é
+            que não mostre o preço, <b>hospedada num domínio do tipo “página segura”</b> (cadastre-o acima, no passo 1, escolhendo esse tipo; um domínio de página segura nunca é um site seu). Ela vale por site e tem prioridade sobre a versão por parâmetro (abaixo). O painel confere se a página abre e se é
             <b> diferente</b> da completa: se for idêntica, não salva.
           </p>
-          <p className="hint"><b>Atenção:</b> funciona bem em <b>página estática</b>. Imagens, CSS e links com endereço relativo (<code>/img/a.png</code>) são pedidos ao <b>seu site</b>, não ao endereço da página sem preço; se ela depende de arquivos próprios, use endereços completos (https://…) dentro dela.</p>
-          {domains.map((d) => (
-            <ActionForm key={d.id} action={saveDecoyAction}>
+          <p className="hint"><b>Atenção:</b> quem abrir o endereço de um domínio de página segura vê só a página dele, sem nenhuma regra. Funciona bem em <b>página estática</b>. Imagens, CSS e links com endereço relativo (<code>/img/a.png</code>) são pedidos ao <b>seu site</b>, não ao endereço da página sem preço; se ela depende de arquivos próprios, use endereços completos (https://…) dentro dela.</p>
+          {domains.filter((d) => d.kind === 'own').map((d) => (
+            <ActionForm key={d.id} action={saveSafeUrlAction}>
               <input type="hidden" name="host" value={d.host} />
               <div className="row" style={{ marginTop: 10 }}>
                 <div className="field" style={{ flex: 3 }}>
                   <label htmlFor={`decoy-${d.id}`}>{d.host}</label>
-                  <input id={`decoy-${d.id}`} name="decoyUrl" type="text" defaultValue={d.decoy_url ?? ''} placeholder="https://semprecos.exemplo.com/oferta" disabled={!admin} />
+                  <input id={`decoy-${d.id}`} name="safeUrl" type="text" defaultValue={d.safe_url ?? ''} placeholder="https://semprecos.exemplo.com/oferta" disabled={!admin} />
                 </div>
                 {admin && <SubmitButton>Salvar</SubmitButton>}
               </div>

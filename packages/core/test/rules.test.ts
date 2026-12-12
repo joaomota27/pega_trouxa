@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyAdLibrary, decide, decoyFor, FailingLedger, spinKey, LedgerError, MAX_RULES, MemoryLedger, parseCondition, parseConfig, replay, RULE_FIELDS, type Rule } from '../src';
+import { classifyAdLibrary, decide, isSafeHost, parseBeacon, safePageFor, FailingLedger, spinKey, LedgerError, MAX_RULES, MemoryLedger, parseCondition, parseConfig, replay, RULE_FIELDS, type Rule } from '../src';
 import { cfg, req } from './helpers';
 
 const rule = (id: string, condition: unknown, action: Rule['action'] = 'ENCAMINHAR'): Rule => ({
@@ -327,28 +327,50 @@ describe('ação REDIRECIONAR', () => {
   });
 });
 
-describe('página alternativa (decoys)', () => {
+describe('página alternativa (safePages)', () => {
   const base = { version: 'v', ownHosts: ['a.com', 'b.com'], recoveryUrl: 'https://a.com/r' };
-  it('config aceita https de host próprio; descarta o resto com aviso', () => {
-    const issues: string[] = [];
-    const c = parseConfig({ ...base, decoys: { 'a.com': 'https://x.example/p', 'outro.com': 'https://x.example/q', 'b.com': 'http://x.example/r', 'WWW.a.com': 'https://x.example/w' } }, (m) => issues.push(m));
-    expect(c?.decoys).toEqual({ 'a.com': 'https://x.example/w' });
-    expect(issues).toHaveLength(2);
+  it('config válida: página segura https num host safe, que não é próprio', () => {
+    const c = parseConfig({ ...base, safeHosts: ['seguro.example'], safePages: { 'a.com': 'https://seguro.example/p', 'WWW.b.com': 'https://x.seguro.example/q' } });
+    expect(c?.safeHosts).toEqual(['seguro.example']);
+    expect(c?.safePages).toEqual({ 'a.com': 'https://seguro.example/p', 'b.com': 'https://x.seguro.example/q' });
   });
-  it('decoyFor: host exato, subdomínio e o mais específico; sem entrada = null', () => {
-    const d = { decoys: { 'a.com': 'https://x/1', 'loja.a.com': 'https://x/2' } };
-    expect(decoyFor(d, 'a.com')).toBe('https://x/1');
-    expect(decoyFor(d, 'www.a.com')).toBe('https://x/1');
-    expect(decoyFor(d, 'loja.a.com')).toBe('https://x/2');
-    expect(decoyFor(d, 'b.loja.a.com')).toBe('https://x/2');
-    expect(decoyFor(d, 'zona.com')).toBeNull();
-    expect(decoyFor(d, 'nota.com')).toBeNull();
+  it('violação é ConfigError na carga: host fora de safe, http, host que não é próprio, URL ruim', () => {
+    const t = (extra: Record<string, unknown>) => () => parseConfig({ ...base, ...extra });
+    expect(t({ safeHosts: ['seguro.example'], safePages: { 'a.com': 'https://x.example/p' } })).toThrow(/não é um domínio do tipo safe/);
+    expect(t({ safeHosts: ['seguro.example'], safePages: { 'a.com': 'http://seguro.example/p' } })).toThrow(/https/);
+    expect(t({ safeHosts: ['seguro.example'], safePages: { 'outro.com': 'https://seguro.example/p' } })).toThrow(/não está em ownHosts/);
+    expect(t({ safeHosts: ['seguro.example'], safePages: { 'a.com': 'lixo' } })).toThrow(/URL inválida/);
+    expect(t({ safePages: { 'a.com': 'https://seguro.example/p' } })).toThrow(/não é um domínio do tipo safe/);
+  });
+  it('host safe nunca entra em ownHosts: igual, subdomínio nos dois sentidos', () => {
+    expect(() => parseConfig({ ...base, safeHosts: ['a.com'] })).toThrow(/nunca é próprio/);
+    expect(() => parseConfig({ ...base, safeHosts: ['seguro.a.com'] })).toThrow(/nunca é próprio/);
+    expect(() => parseConfig({ ...base, ownHosts: ['a.com', 'x.seguro.example'], safeHosts: ['seguro.example'] })).toThrow(/nunca é próprio/);
+  });
+  it('recoveryUrl continua exigindo host em ownHosts (host safe não serve)', () => {
+    expect(() => parseConfig({ ...base, safeHosts: ['seguro.example'], recoveryUrl: 'https://seguro.example/r' })).toThrow(/ownHosts/);
+  });
+  it('isSafeHost e parseBeacon: host safe é lixo, como o próprio', () => {
+    expect(isSafeHost({ safeHosts: ['seguro.example'] }, 'x.seguro.example')).toBe(true);
+    expect(isSafeHost({ safeHosts: ['seguro.example'] }, 'a.com')).toBe(false);
+    const body = JSON.stringify({ v: 3, host: 'seguro.example', b: 10, d: 0, r: 0, tz: 'UTC', sw: 390, atr: '' });
+    expect(parseBeacon(body, { minVersion: 1, ownHosts: ['a.com'], safeHosts: ['seguro.example'] })).toEqual({ ok: false, reason: 'safe_host' });
+    expect(parseBeacon(body, { minVersion: 1, ownHosts: ['a.com'] })).toMatchObject({ ok: true });
+  });
+  it('safePageFor: host exato, subdomínio e o mais específico; sem entrada = null', () => {
+    const d = { safePages: { 'a.com': 'https://x/1', 'loja.a.com': 'https://x/2' } };
+    expect(safePageFor(d, 'a.com')).toBe('https://x/1');
+    expect(safePageFor(d, 'www.a.com')).toBe('https://x/1');
+    expect(safePageFor(d, 'loja.a.com')).toBe('https://x/2');
+    expect(safePageFor(d, 'b.loja.a.com')).toBe('https://x/2');
+    expect(safePageFor(d, 'zona.com')).toBeNull();
+    expect(safePageFor(d, 'nota.com')).toBeNull();
   });
   it('REDUZIDA vale só com página alternativa para o host, mesmo sem variante por query', async () => {
     const r = [rule('t', ANY_HOST, 'REDUZIDA')];
-    const comDecoy = cfg({ variant: null, rules: r, decoys: { 'meusite.com.br': 'https://x.example/sem-preco' } });
+    const comDecoy = cfg({ variant: null, rules: r, safePages: { 'meusite.com.br': 'https://x.example/sem-preco' } });
     expect((await decide(req({ host: 'meusite.com.br' }), comDecoy, new MemoryLedger())).decision).toBe('REDUZIDA');
-    const outroHost = cfg({ variant: null, rules: r, decoys: { 'outro.com': 'https://x.example/sem-preco' } });
+    const outroHost = cfg({ variant: null, rules: r, safePages: { 'outro.com': 'https://x.example/sem-preco' } });
     expect((await decide(req({ host: 'meusite.com.br' }), outroHost, new MemoryLedger())).reason).toBe('variant_unavailable');
   });
 });

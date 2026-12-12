@@ -13,6 +13,11 @@ export interface DesvioConfig extends AllowConfig, PolicyConfig {
   version: string;
   /** domínios próprios (exato ou subdomínio) */
   ownHosts: readonly string[];
+  /**
+   * Domínios de PÁGINA SEGURA (`domains.kind = safe`): quem chega neles recebe a página do host e o edge não decide nada
+   * (sem regra, alocação, score nem política). Nunca se sobrepõem a `ownHosts`.
+   */
+  safeHosts: readonly string[];
   datacenterAsns: readonly number[];
   weights: Partial<Weights>;
   allocation: AllocationConfig;
@@ -35,7 +40,7 @@ export interface DesvioConfig extends AllowConfig, PolicyConfig {
    * Página alternativa (sem preço) por domínio próprio: host → URL https. Em REDUZIDA, o edge busca ESTA página
    * no lugar de pedir `?param=value` à origem. Sem entrada para o host, vale a variante por query.
    */
-  decoys: Readonly<Record<string, string>>;
+  safePages: Readonly<Record<string, string>>;
 }
 
 export interface VariantConfig {
@@ -83,7 +88,8 @@ export function defaultConfig(overrides: Partial<DesvioConfig> = {}): DesvioConf
     snippetCurrentVersion: 3,
     rules: [],
     variant: null,
-    decoys: {},
+    safePages: {},
+    safeHosts: [],
     allocation: { paused: false, globalPct: 0, epoch: 1, hourlyCap: 1000, ttlSec: 86400 },
     recoveryUrl: 'https://example.invalid/',
     ...overrides,
@@ -202,21 +208,31 @@ export function parseConfig(raw: unknown, onIssue: (message: string) => void = (
     }
   }
 
-  const decoys: Record<string, string> = {};
-  const rawDecoys = o['decoys'];
-  if (typeof rawDecoys === 'object' && rawDecoys !== null && !Array.isArray(rawDecoys)) {
-    for (const [h, u] of Object.entries(rawDecoys)) {
+  // Hosts de página segura: nunca em ownHosts (nem por sufixo, nos dois sentidos).
+  const safeHosts = strList(o['safeHosts']) ?? [];
+  for (const sh of safeHosts) {
+    if (isOwnHost(sh, ownHosts)) throw new ConfigError(`safeHosts: "${sh}" está coberto por ownHosts; host safe nunca é próprio`);
+  }
+  for (const oh of ownHosts) {
+    if (isOwnHost(oh, safeHosts)) throw new ConfigError(`ownHosts: "${oh}" está coberto por safeHosts; host safe nunca é próprio`);
+  }
+
+  // Página segura por domínio próprio: https, e o host da URL TEM que ser safe. Violação = ConfigError (bloqueia carga e publish).
+  const safePages: Record<string, string> = {};
+  const rawPages = o['safePages'];
+  if (typeof rawPages === 'object' && rawPages !== null && !Array.isArray(rawPages)) {
+    for (const [h, u] of Object.entries(rawPages)) {
       const host = normalizeHost(h);
-      let ok = false;
-      if (typeof u === 'string' && ownHosts.some((x) => normalizeHost(x) === host)) {
-        try {
-          ok = new URL(u).protocol === 'https:';
-        } catch {
-          ok = false;
-        }
+      if (!ownHosts.some((x) => normalizeHost(x) === host)) throw new ConfigError(`safePages[${h}]: o domínio não está em ownHosts`);
+      let url: URL;
+      try {
+        url = new URL(String(u));
+      } catch {
+        throw new ConfigError(`safePages[${h}]: URL inválida`);
       }
-      if (ok) decoys[host] = u as string;
-      else onIssue(`decoys[${h}]: exige host próprio e URL https; entrada ignorada`);
+      if (url.protocol !== 'https:') throw new ConfigError(`safePages[${h}]: a página segura precisa ser https`);
+      if (!isOwnHost(url.hostname, safeHosts)) throw new ConfigError(`safePages[${h}]: o host "${url.hostname}" não é um domínio do tipo safe`);
+      safePages[host] = url.toString();
     }
   }
 
@@ -251,18 +267,19 @@ export function parseConfig(raw: unknown, onIssue: (message: string) => void = (
     ),
     rules: parseRules(o['rules'], onIssue),
     variant,
-    decoys,
+    safePages,
+    safeHosts,
     allocation,
     recoveryUrl: o['recoveryUrl'],
   };
 }
 
 /** Página alternativa do host (ou do domínio próprio que o cobre, subdomínios valem). null = sem página alternativa. */
-export function decoyFor(cfg: Pick<DesvioConfig, 'decoys'>, host: string): string | null {
+export function safePageFor(cfg: Pick<DesvioConfig, 'safePages'>, host: string): string | null {
   const h = normalizeHost(host);
   let best: string | null = null;
   let bestLen = -1;
-  for (const [k, u] of Object.entries(cfg.decoys ?? {})) {
+  for (const [k, u] of Object.entries(cfg.safePages ?? {})) {
     if ((h === k || h.endsWith(`.${k}`)) && k.length > bestLen) {
       best = u;
       bestLen = k.length;
@@ -272,4 +289,7 @@ export function decoyFor(cfg: Pick<DesvioConfig, 'decoys'>, host: string): strin
 }
 
 /** REDUZIDA tem como ser servida: variante por query ou página alternativa para este host. */
-export const canReduce = (cfg: Pick<DesvioConfig, 'variant' | 'decoys'>, host: string): boolean => cfg.variant !== null || decoyFor(cfg, host) !== null;
+export const canReduce = (cfg: Pick<DesvioConfig, 'variant' | 'safePages'>, host: string): boolean => cfg.variant !== null || safePageFor(cfg, host) !== null;
+
+/** O host é de página segura (exato ou subdomínio de um safeHost)? */
+export const isSafeHost = (cfg: Pick<DesvioConfig, 'safeHosts'>, host: string): boolean => isOwnHost(host, cfg.safeHosts ?? []);
