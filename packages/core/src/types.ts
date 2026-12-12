@@ -23,8 +23,10 @@ export type Reason =
   | 'no_destination'
   /** decidido por uma regra ativa do snapshot */
   | 'rule'
-  /** regra pediu REDUZIDA mas não há variante configurada: abre para COMPLETA */
-  | 'variant_unavailable'
+  /** score alto (ferramenta): página segura já no 1º hit */
+  | 'safe_score'
+  /** pediram a página segura (IA, score alto, regra, teste) mas o domínio não tem `safe_url`: abre para COMPLETA */
+  | 'safe_unavailable'
   /** visão de teste do operador (`?__v=1|2`) em host próprio */
   | 'preview';
 

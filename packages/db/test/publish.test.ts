@@ -1,7 +1,7 @@
 import { ConfigError, decide, makeRcid, MemoryLedger, parseConfig } from '@desvio/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  activateRule, activeSnapshot, addDomain, buildConfig, ConfigBuildError, createRule, dryRunRule, getSettings, getSnapshot, listAudit, listRules,
+  activateRule, activeSnapshot, addDomain, buildConfig, ConfigBuildError, createRule, dryRunRule, getSettings, getSnapshot, listAudit, listRules, setDomainSafeUrl,
   pendingChanges, publishConfig, reorderRules, ruleDiscards, updateRule,
   resetBuckets, setDomainEnabled, updateAllocation, updateSettings, type Sql,
 } from '../src';
@@ -260,14 +260,10 @@ describe('ruleDiscards: contador de regras descartadas na config ativa', () => {
   });
 });
 
-describe('fase 2: variante, alocação por origem e regra REDUZIDA no snapshot', () => {
-  it('settings: variant e originPct são validados; valor ruim é recusado', async () => {
+describe('fase 2: alocação por origem e regra REDUZIDA (página segura) no snapshot', () => {
+  it('settings: originPct é validado; a chave variant não existe mais', async () => {
     await ready();
-    await expect(updateSettings(q, ACTOR, { variant: { param: 'dv', value: 'r' } })).resolves.toEqual(['variant']);
-    await expect(updateSettings(q, ACTOR, { variant: null })).resolves.toEqual(['variant']);
-    for (const bad of [{ param: 'a b', value: 'r' }, { param: 'dv' }, 'dv=r', [], { param: 'dv', value: 'r&x' }]) {
-      await expect(updateSettings(q, ACTOR, { variant: bad }), JSON.stringify(bad)).rejects.toThrow(/variant/);
-    }
+    await expect(updateSettings(q, ACTOR, { variant: { param: 'dv', value: 'r' } } as never)).rejects.toThrow(/variant/);
     const base = { paused: false, globalPct: 50, epoch: 1, hourlyCap: 10, ttlSec: 86400 };
     await expect(updateSettings(q, ACTOR, { allocation: { ...base, originPct: { meta: 20, google: 0 } } })).resolves.toEqual(['allocation']);
     for (const bad of [{ meta: 101 }, { meta: -1 }, { inventada: 5 }, { meta: 'x' }, []]) {
@@ -275,22 +271,23 @@ describe('fase 2: variante, alocação por origem e regra REDUZIDA no snapshot',
     }
   });
 
-  it('o snapshot carrega variant, originPct e a regra REDUZIDA; o edge os lê e o pipeline obedece', async () => {
+  it('o snapshot carrega safePages, originPct e a regra REDUZIDA; o edge os lê e o pipeline manda para a página segura', async () => {
     await ready();
-    await updateSettings(q, ACTOR, { variant: { param: 'dv', value: 'r' } });
+    await addDomain(q, ACTOR, 'seguro.example', undefined, 'safe');
+    await setDomainSafeUrl(q, ACTOR, 'meusite.com.br', 'https://seguro.example/oferta');
     await updateAllocation(q, ACTOR, { globalPct: 100, originPct: { meta: 40 } });
     const r = await createRule(q, ACTOR, { name: 'oferta', condition: { field: 'path', op: 'contains', value: '/oferta' }, action: 'REDUZIDA' });
     await dryRunRule(q, ACTOR, r.id);
     await activateRule(q, ACTOR, r.id);
     const { cfg } = await publishConfig(q, ACTOR);
     const edge = parseConfig(JSON.parse(JSON.stringify(cfg)));
-    expect(edge?.variant).toEqual({ param: 'dv', value: 'r' });
+    expect(edge?.safeHosts).toEqual(['seguro.example']);
+    expect(edge?.safePages).toEqual({ 'meusite.com.br': 'https://seguro.example/oferta' });
     expect(edge?.allocation.originPct).toEqual({ meta: 40 });
     expect(edge?.rules[0]).toMatchObject({ id: r.id, action: 'REDUZIDA' });
     const l = new MemoryLedger();
-    await decide(reqInput({ requestId: 'a', path: '/oferta?fbclid=F' }), edge!, l);
-    const b = await decide(reqInput({ requestId: 'b', path: '/oferta?fbclid=F' }), edge!, l);
-    expect(b).toMatchObject({ decision: 'REDUZIDA', reason: 'rule', trafficOrigin: 'meta' });
+    const b = await decide(reqInput({ requestId: 'b', host: 'meusite.com.br', path: '/oferta?fbclid=F' }), edge!, l);
+    expect(b).toMatchObject({ decision: 'REDUZIDA', reason: 'rule', trafficOrigin: 'meta', location: 'https://seguro.example/oferta', rcid: null });
   });
 
   it('dry-run da regra com campo origin usa a classificação do tráfego sobre o search do log', async () => {

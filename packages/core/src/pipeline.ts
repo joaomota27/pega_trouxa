@@ -3,7 +3,7 @@ import { allocate, takeCap, type AllocResult } from './allocation';
 import { checkAllowlist } from './allowlist';
 import { aiBlock, evaluatePolicy, type PolicyVerdict } from './ai-policy';
 import { isOwnHost, isRecoveryHost, makeRcid, rcidFromSearch } from './clone';
-import { canReduce, type DesvioConfig } from './config';
+import { safePageFor, type DesvioConfig } from './config';
 import { serverFingerprint } from './fingerprint';
 import { inputHash } from './input-hash';
 import { LedgerError, type Ledger, type LedgerErrorCode } from './ledger';
@@ -77,6 +77,28 @@ function sameHostAndPath(loc: string, host: string, path: string): boolean {
   }
 }
 
+/** Score a partir do qual a visita é tratada como ferramenta e recebe a página segura já no 1º hit. */
+export const SAFE_SCORE = 85;
+
+/**
+ * REDUZIDA = página segura: 302 para a `safe_url` do domínio. Nunca consome teto, nunca leva rcid, nunca é 429.
+ * Sem `safe_url` para o host: COMPLETA com `reason: safe_unavailable` (nunca 404, nunca 403).
+ * Quem chega aqui já saiu das etapas de plataforma e allowlist: plataforma de anúncio NUNCA passa por esta função.
+ */
+function safeDecision(
+  ctx: object,
+  cfg: DesvioConfig,
+  host: string,
+  reason: 'ai_policy' | 'safe_score' | 'preview' | 'rule',
+  rule: string,
+  obs: DecisionRecord['obs'],
+): DecisionRecord {
+  const base = { ...(ctx as DecisionRecord), rateLimitApplied: false };
+  const page = safePageFor(cfg, host);
+  if (page === null) return { ...base, decision: 'COMPLETA', reason: 'safe_unavailable', rule: `${rule}:safe_unavailable`, obs };
+  return { ...base, rcid: null, location: page, decision: 'REDUZIDA', reason, rule, obs };
+}
+
 /**
  * REDIRECIONAR: 302 para o destino da própria regra, com os parâmetros de campanha. Fica registrado como
  * ENCAMINHAR (o log exige rcid e location nele; o rcid fica só no registro, não vai na URL).
@@ -102,7 +124,8 @@ function redirectDecision<T extends object>(
 
 /**
  * Pipeline fixo, curto-circuito no primeiro match:
- * normalize → fingerprint → policy(block) → allowlist → score → regras → rate → alocação.
+ * normalize → fingerprint → crawler de IA (página segura) → allowlist (plataforma e própria: COMPLETA) → score ≥ SAFE_SCORE
+ * (página segura, 1º hit) → regras → rate → alocação (só clone, só retorno) → COMPLETA.
  * Regras, depois do score (a condição pode use `score`) e antes do rate limit (regra que casa
  * isenta de 429). Origem clone: só no RETORNO do fingerprint (o 1º hit é sempre COMPLETA; protege
  * o comprador do clone). Origem own: no 1º hit também e sem ledger; ENCAMINHAR vira COMPLETA
@@ -146,19 +169,15 @@ export async function decide(
   //    só alocação e rate limit, nunca conteúdo nem bloqueio.
   const blocked = aiBlock(c, cfg);
   if (blocked) {
-    return {
-      ...base,
-      decision: 'COMPLETA',
-      reason: 'ai_policy',
-      rule: 'ai_policy_block',
-      policy: blocked,
-      score: 0,
-      scorePhase: 1,
-      signals: {},
-      bucket: null,
-      effectivePct: null,
-      obs: noObs,
-    };
+    // Crawler de IA identificado: página segura (ou COMPLETA se o domínio não tem uma). Nunca 403.
+    return safeDecision(
+      { ...base, policy: blocked, score: 0, scorePhase: 1, signals: {}, bucket: null, effectivePct: null },
+      cfg,
+      input.host,
+      'ai_policy',
+      'ai_policy_safe',
+      noObs,
+    );
   }
 
   // 2) Allowlist: isenta de score, rate limit e alocação. Não toca o ledger.
@@ -193,6 +212,12 @@ export async function decide(
   const policy = evaluatePolicy(c, sc.score, cfg);
   const scored = { score: sc.score, scorePhase: sc.phase, signals: sc.signals, policy };
 
+  // 4) Score alto = ferramenta: página segura JÁ NO 1º HIT, em qualquer origem. Plataformas e allowlist saíram acima.
+  //    O 1º hit "sempre completo" vale só para humano (score abaixo do limiar).
+  if (sc.score >= SAFE_SCORE) {
+    return safeDecision({ ...base, ...scored, bucket: null, effectivePct: null }, cfg, input.host, 'safe_score', 'safe_score', noObs);
+  }
+
   // Regras da requisição. `dvr` conta os saltos do sistema (recuperação e REDIRECIONAR): com MAX_HOPS feitos,
   // as REDIRECIONAR não valem mais (evita laço entre domínios seus).
   const ruleRow = { country: input.country, asn: input.asn, host: input.host, path: base.path, score: sc.score, origin: base.trafficOrigin, device: deviceOf(c), library: classifyAdLibrary(input.headers['referer'], q < 0 ? '' : input.path.slice(q)) };
@@ -211,8 +236,7 @@ export async function decide(
     if (pv !== null) {
       const o = { touch: null, capCount: null } as const;
       if (pv === 1) return { ...own, decision: 'COMPLETA', reason: 'preview', rule: 'preview:full', obs: o };
-      if (!canReduce(cfg, input.host)) return { ...own, decision: 'COMPLETA', reason: 'variant_unavailable', rule: 'preview:variant_unavailable', obs: o };
-      return { ...own, decision: 'REDUZIDA', reason: 'preview', rule: 'preview:reduced', obs: o };
+      return safeDecision(own, cfg, input.host, 'preview', 'preview:reduced', o);
     }
     const hit = firstMatchingRule(rules, ruleRow);
     if (!hit) return { ...own, decision: 'COMPLETA', reason: 'own_host', rule: 'own_host', obs: noObs };
@@ -221,10 +245,7 @@ export async function decide(
     if (hit.action === 'REDIRECIONAR') return redirectDecision(own, hit, base.search, input, obs);
     // ENCAMINHAR não tem destino no próprio site e não toca o teto: vira COMPLETA.
     if (hit.action === 'ENCAMINHAR') return { ...own, decision: 'COMPLETA', reason: 'rule', rule: `rule:${hit.id}:own`, obs };
-    if (hit.action === 'REDUZIDA') {
-      if (!canReduce(cfg, input.host)) return { ...own, decision: 'COMPLETA', reason: 'variant_unavailable', rule: `rule:${hit.id}:variant_unavailable`, obs };
-      return { ...own, decision: 'REDUZIDA', reason: 'rule', rule: `rule:${hit.id}`, obs };
-    }
+    if (hit.action === 'REDUZIDA') return safeDecision(own, cfg, input.host, 'rule', `rule:${hit.id}`, obs);
     return { ...own, decision: 'COMPLETA', reason: 'rule', rule: `rule:${hit.id}`, obs };
   }
 
@@ -253,13 +274,7 @@ export async function decide(
         if (cap.over) return { ...ruled, decision: 'COMPLETA', reason: 'hourly_cap', rule: `rule:${hit.id}:hourly_cap`, obs };
         return { ...ruled, rcid: rid, location: loc, decision: 'ENCAMINHAR', reason: 'rule', rule: `rule:${hit.id}`, obs };
       }
-      if (hit.action === 'REDUZIDA') {
-        // A variante só existe se a config diz como pedi-la à origem. Sem isso: página completa.
-        if (!canReduce(cfg, input.host)) {
-          return { ...ruled, decision: 'COMPLETA', reason: 'variant_unavailable', rule: `rule:${hit.id}:variant_unavailable`, obs };
-        }
-        return { ...ruled, decision: 'REDUZIDA', reason: 'rule', rule: `rule:${hit.id}`, obs };
-      }
+      if (hit.action === 'REDUZIDA') return safeDecision(ruled, cfg, input.host, 'rule', `rule:${hit.id}`, obs);
       return { ...ruled, decision: 'COMPLETA', reason: 'rule', rule: `rule:${hit.id}`, obs };
     }
     a = await allocate({ fp, nowMs: input.ts, origin, touch, originPct: cfg.allocation.originPct?.[base.trafficOrigin] }, cfg.allocation, ledger);

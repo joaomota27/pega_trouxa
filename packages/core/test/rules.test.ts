@@ -9,7 +9,8 @@ const rule = (id: string, condition: unknown, action: Rule['action'] = 'ENCAMINH
   condition: parseCondition(condition),
 });
 const ANY_HOST = { field: 'host', op: 'contains', value: '.' };
-const BOT = { 'user-agent': 'python-requests/2.31', accept: '*/*' }; // score 100, policy rate_limit sem regra
+const BOT = { 'user-agent': 'python-requests/2.31', accept: '*/*' }; // score 100: >= SAFE_SCORE (85) vai para a página segura antes das regras
+const MID = { weights: { hints_inconsistent: 0 } }; // com BOT: score 70 (>= rate limit, < SAFE_SCORE): chega nas regras
 
 /** 1º hit descartado, devolve o 2º (retorno do mesmo fingerprint). */
 async function second(c = cfg(), over: Parameters<typeof req>[0] = {}, l = new MemoryLedger()) {
@@ -19,7 +20,7 @@ async function second(c = cfg(), over: Parameters<typeof req>[0] = {}, l = new M
 
 describe('regras no pipeline: ordem e escopo', () => {
   it('BUG 1: score existe quando a regra roda. Condição score >= 70 casa num request de score 100', async () => {
-    const c = cfg({ rules: [rule('r-score', { field: 'score', op: 'gte', value: 70 }, 'COMPLETA')] });
+    const c = cfg({ ...MID, rules: [rule('r-score', { field: 'score', op: 'gte', value: 70 }, 'COMPLETA')] });
     const r = await second(c, { headers: BOT });
     expect(r.score).toBeGreaterThanOrEqual(70);
     expect(r).toMatchObject({ decision: 'COMPLETA', reason: 'rule', rule: 'rule:r-score' });
@@ -31,9 +32,9 @@ describe('regras no pipeline: ordem e escopo', () => {
   });
 
   it('regra que casa isenta do rate limit: o veredito FICA rate_limit e rateLimitApplied vira false', async () => {
-    const sem = await second(cfg(), { headers: BOT });
+    const sem = await second(cfg(MID), { headers: BOT });
     expect(sem).toMatchObject({ policy: { action: 'rate_limit' }, rateLimitApplied: true });
-    const com = await second(cfg({ rules: [rule('r1', { field: 'score', op: 'gte', value: 70 }, 'COMPLETA')] }), { headers: BOT });
+    const com = await second(cfg({ ...MID, rules: [rule('r1', { field: 'score', op: 'gte', value: 70 }, 'COMPLETA')] }), { headers: BOT });
     expect(com).toMatchObject({ reason: 'rule', policy: { action: 'rate_limit' }, rateLimitApplied: false });
   });
 
@@ -94,9 +95,9 @@ describe('regras no pipeline: ordem e escopo', () => {
   });
 
   it('bloqueio de IA e allowlist vêm ANTES: regra não desbloqueia nem tira plataforma da allowlist', async () => {
-    const c = cfg({ rules: [rule('r1', ANY_HOST)] });
+    const c = cfg({ safePages: { 'clone.example': 'https://seguro.example/p' }, rules: [rule('r1', ANY_HOST)] });
     const ai = await second(c, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; GPTBot/1.1)' } });
-    expect(ai).toMatchObject({ reason: 'ai_policy', policy: { action: 'block' } });
+    expect(ai).toMatchObject({ decision: 'REDUZIDA', reason: 'ai_policy', policy: { action: 'block' } });
     const al = await second(c, { headers: { 'user-agent': 'facebookexternalhit/1.1' } });
     expect(al.reason).toBe('allowlist');
   });
@@ -366,41 +367,51 @@ describe('página alternativa (safePages)', () => {
     expect(safePageFor(d, 'zona.com')).toBeNull();
     expect(safePageFor(d, 'nota.com')).toBeNull();
   });
-  it('REDUZIDA vale só com página alternativa para o host, mesmo sem variante por query', async () => {
+  it('cópia (host que não é próprio) usa a página segura do domínio da recuperação; host próprio sem página não herda', () => {
+    const c = { ownHosts: ['a.com', 'b.com'], recoveryUrl: 'https://a.com/rec', safePages: { 'a.com': 'https://s.example/a' } };
+    expect(safePageFor(c, 'clone.exemplo')).toBe('https://s.example/a');
+    expect(safePageFor(c, 'b.com')).toBeNull();
+    expect(safePageFor({ ...c, safePages: {} }, 'clone.exemplo')).toBeNull();
+  });
+  it('REDUZIDA = página segura só existe para o host que a tem; outro host: COMPLETA safe_unavailable', async () => {
     const r = [rule('t', ANY_HOST, 'REDUZIDA')];
-    const comDecoy = cfg({ variant: null, rules: r, safePages: { 'meusite.com.br': 'https://x.example/sem-preco' } });
-    expect((await decide(req({ host: 'meusite.com.br' }), comDecoy, new MemoryLedger())).decision).toBe('REDUZIDA');
-    const outroHost = cfg({ variant: null, rules: r, safePages: { 'outro.com': 'https://x.example/sem-preco' } });
-    expect((await decide(req({ host: 'meusite.com.br' }), outroHost, new MemoryLedger())).reason).toBe('variant_unavailable');
+    const comPagina = cfg({ rules: r, safePages: { 'meusite.com.br': 'https://x.example/sem-preco' } });
+    expect(await decide(req({ host: 'meusite.com.br' }), comPagina, new MemoryLedger())).toMatchObject({ decision: 'REDUZIDA', location: 'https://x.example/sem-preco' });
+    const outroHost = cfg({ rules: r, safePages: { 'outro.com': 'https://x.example/sem-preco' } });
+    expect((await decide(req({ host: 'meusite.com.br' }), outroHost, new MemoryLedger())).reason).toBe('safe_unavailable');
   });
 });
 
 describe('visão de teste (__v) em host próprio', () => {
-  const V = { param: 'dv', value: 'r' };
+  const PAGE = 'https://seguro.example/p';
+  const SAFE = { 'meusite.com.br': PAGE };
   const own = (path: string, c: ReturnType<typeof cfg>, extra: Parameters<typeof req>[0] = {}) =>
     decide(req({ host: 'meusite.com.br', path, ...extra }), c, new MemoryLedger());
-  it('__v=2 força REDUZIDA; sem variante cai em COMPLETA (variant_unavailable)', async () => {
-    expect(await own('/?__v=2', cfg({ variant: V }))).toMatchObject({ decision: 'REDUZIDA', reason: 'preview', rule: 'preview:reduced' });
-    expect(await own('/?__v=2', cfg({ variant: null }))).toMatchObject({ decision: 'COMPLETA', reason: 'variant_unavailable' });
+  it('__v=2 manda para a página segura (302); sem ela cai em COMPLETA safe_unavailable', async () => {
+    expect(await own('/?__v=2', cfg({ safePages: SAFE }))).toMatchObject({ decision: 'REDUZIDA', reason: 'preview', rule: 'preview:reduced', location: PAGE, rcid: null });
+    expect(await own('/?__v=2', cfg())).toMatchObject({ decision: 'COMPLETA', reason: 'safe_unavailable' });
   });
   it('__v=1 força COMPLETA mesmo com regra que casaria (inclusive REDIRECIONAR)', async () => {
-    const c = cfg({ variant: V, rules: [{ ...rule('r', ANY_HOST, 'REDIRECIONAR'), target: 'https://b.example/x' }] });
+    const c = cfg({ safePages: SAFE, rules: [{ ...rule('r', ANY_HOST, 'REDIRECIONAR'), target: 'https://b.example/x' }] });
     expect((await own('/', c)).decision).toBe('ENCAMINHAR');
     expect(await own('/?__v=1', c)).toMatchObject({ decision: 'COMPLETA', reason: 'preview', location: null });
   });
   it('só 1 e 2 valem; outro valor segue o fluxo normal', async () => {
-    for (const v of ['3', '', 'x', '01']) expect((await own(`/?__v=${v}`, cfg({ variant: V }))).reason).toBe('own_host');
+    for (const v of ['3', '', 'x', '01']) expect((await own(`/?__v=${v}`, cfg({ safePages: SAFE }))).reason).toBe('own_host');
   });
   it('em clone não faz nada: __v=2 não vira REDUZIDA', async () => {
-    const r = await decide(req({ path: '/?__v=2' }), cfg({ variant: V }), new MemoryLedger());
+    const r = await decide(req({ path: '/?__v=2' }), cfg({ safePages: SAFE }), new MemoryLedger());
     expect(r.reason).not.toBe('preview');
   });
-  it('plataforma de anúncio e crawler de IA não mudam com __v', async () => {
-    const fb = await own('/?__v=2', cfg({ variant: V }), { headers: { 'user-agent': 'facebookexternalhit/1.1' } });
-    expect(fb.reason).not.toBe('preview');
-    expect(fb.decision).toBe('COMPLETA');
-    const ai = await own('/?__v=2', cfg({ variant: V }), { headers: { 'user-agent': 'Mozilla/5.0 (compatible; GPTBot/1.1)' } });
-    expect(ai.reason).toBe('ai_policy');
+  it('plataforma de anúncio continua COMPLETA e crawler de IA vai para a página segura, com __v ou sem', async () => {
+    const fb = await own('/?__v=2', cfg({ safePages: SAFE }), { headers: { 'user-agent': 'facebookexternalhit/1.1' } });
+    expect(fb).toMatchObject({ decision: 'COMPLETA', reason: 'allowlist' });
+    const ai = await own('/?__v=1', cfg({ safePages: SAFE }), { headers: { 'user-agent': 'Mozilla/5.0 (compatible; GPTBot/1.1)' } });
+    expect(ai).toMatchObject({ decision: 'REDUZIDA', reason: 'ai_policy', location: PAGE });
+  });
+  it('ferramenta (score alto) não escapa com __v=1: a segurança por score vem antes do teste', async () => {
+    const r = await own('/?__v=1', cfg({ safePages: SAFE }), { headers: { 'user-agent': 'python-requests/2.31', accept: '*/*' } });
+    expect(r).toMatchObject({ decision: 'REDUZIDA', reason: 'safe_score' });
   });
 });
 
@@ -497,39 +508,38 @@ describe('parseConfig: regra malformada invalida só ela', () => {
 
 describe('regras na origem own (próprio site)', () => {
   const OWN = 'meusite.com.br';
-  const VARIANT = { param: 'dv', value: 'r' };
-  const SPY = { field: 'score', op: 'gte', value: 70 };
+  const PAGE = 'https://seguro.example/p';
+  // "espião" por país: score >= 85 vira página segura ANTES das regras (etapa 4), então a regra usa outro critério
+  const SPY = { field: 'country', op: 'eq', value: 'XX' };
   const own = (over: Parameters<typeof req>[0] = {}) => req({ host: OWN, path: '/', ...over });
   const withRule = (action: Rule['action'], extra: Parameters<typeof cfg>[0] = {}) =>
-    cfg({ variant: VARIANT, rules: [rule('espiao', SPY, action)], ...extra });
+    cfg({ safePages: { [OWN]: PAGE }, rules: [rule('espiao', SPY, action)], ...extra });
 
-  it('espião (score alto, UA de automação), 1º hit em own: REDUZIDA, sem tocar o ledger', async () => {
+  it('espião (country XX), 1º hit em own: REDUZIDA para a página segura, sem tocar o ledger', async () => {
     const l = new MemoryLedger();
-    const r = await decide(own({ headers: BOT }), withRule('REDUZIDA'), l);
-    expect(r.score).toBeGreaterThanOrEqual(70);
-    expect(r).toMatchObject({ decision: 'REDUZIDA', reason: 'rule', rule: 'rule:espiao', origin: 'own', location: null, rcid: null });
+    const r = await decide(own({ country: 'XX' }), withRule('REDUZIDA'), l);
+    expect(r).toMatchObject({ decision: 'REDUZIDA', reason: 'rule', rule: 'rule:espiao', origin: 'own', location: PAGE, rcid: null });
     expect(r.obs).toMatchObject({ touch: null, capCount: null, ruleId: 'espiao' });
   });
 
-  it('comprador (score baixo), 1º hit em own: COMPLETA own_host', async () => {
-    const r = await decide(own(), withRule('REDUZIDA'), new MemoryLedger());
-    expect(r.score).toBeLessThan(70);
+  it('comprador (outro país), 1º hit em own: COMPLETA own_host', async () => {
+    const r = await decide(own({ country: 'BR' }), withRule('REDUZIDA'), new MemoryLedger());
     expect(r).toMatchObject({ decision: 'COMPLETA', reason: 'own_host', rule: 'own_host' });
     expect(r.obs.ruleId).toBeUndefined();
   });
 
-  it('2º hit em own com score alto: REDUZIDA também', async () => {
+  it('2º hit em own com a regra casando: REDUZIDA também', async () => {
     const l = new MemoryLedger();
     const c = withRule('REDUZIDA');
-    await decide(own({ headers: BOT }), c, l);
-    const r = await decide(own({ headers: BOT, requestId: 'r2' }), c, l);
+    await decide(own({ country: 'XX' }), c, l);
+    const r = await decide(own({ country: 'XX', requestId: 'r2' }), c, l);
     expect(r).toMatchObject({ decision: 'REDUZIDA', reason: 'rule', rule: 'rule:espiao' });
   });
 
   it('regra ENCAMINHAR em own: COMPLETA rule:<id>:own, sem location e teto intacto', async () => {
     const c = withRule('ENCAMINHAR', { allocation: { paused: false, globalPct: 100, epoch: 1, hourlyCap: 10, ttlSec: 86400 } });
     const l = new MemoryLedger();
-    const input = own({ headers: BOT });
+    const input = own({ country: 'XX' });
     const r = await decide(input, c, l);
     expect(r).toMatchObject({ decision: 'COMPLETA', reason: 'rule', rule: 'rule:espiao:own', location: null, rcid: null });
     expect(r.obs.capCount).toBeNull();
@@ -537,30 +547,31 @@ describe('regras na origem own (próprio site)', () => {
     expect(l.peek(spinKey('clone', input.ts))).toBe(0);
   });
 
-  it('own com score 100: nunca 429 (rateLimitApplied false), com e sem regra que case', async () => {
+  it('own com score 100 nunca leva 429: vai para a página segura (ou COMPLETA safe_unavailable), rateLimitApplied false', async () => {
     const sem = await decide(own({ headers: BOT }), cfg(), new MemoryLedger());
     expect(sem.score).toBe(100);
-    expect(sem).toMatchObject({ reason: 'own_host', policy: { action: 'rate_limit' }, rateLimitApplied: false });
+    expect(sem).toMatchObject({ decision: 'COMPLETA', reason: 'safe_unavailable', policy: { action: 'rate_limit' }, rateLimitApplied: false });
     const com = await decide(own({ headers: BOT }), withRule('COMPLETA'), new MemoryLedger());
-    expect(com).toMatchObject({ reason: 'rule', rateLimitApplied: false });
+    expect(com).toMatchObject({ decision: 'REDUZIDA', reason: 'safe_score', rateLimitApplied: false });
   });
 
-  it('REDUZIDA em own sem variante configurada: COMPLETA variant_unavailable', async () => {
-    const r = await decide(own({ headers: BOT }), withRule('REDUZIDA', { variant: null }), new MemoryLedger());
-    expect(r).toMatchObject({ decision: 'COMPLETA', reason: 'variant_unavailable', rule: 'rule:espiao:variant_unavailable' });
+  it('REDUZIDA em own sem página segura: COMPLETA safe_unavailable', async () => {
+    const r = await decide(own({ country: 'XX' }), withRule('REDUZIDA', { safePages: {} }), new MemoryLedger());
+    expect(r).toMatchObject({ decision: 'COMPLETA', reason: 'safe_unavailable', rule: 'rule:espiao:safe_unavailable' });
   });
 
-  it('plataforma e IA continuam ANTES: crawler de anúncio em own com regra que casa em tudo recebe COMPLETA allowlist', async () => {
-    const c = cfg({ variant: VARIANT, rules: [rule('tudo', ANY_HOST, 'REDUZIDA')] });
+  it('plataforma de anúncio vem ANTES: COMPLETA allowlist, mesmo com regra que casa em tudo; IA vai para a página segura', async () => {
+    const c = cfg({ safePages: { [OWN]: PAGE }, rules: [rule('tudo', ANY_HOST, 'REDUZIDA')] });
     for (const ua of ['facebookexternalhit/1.1', 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', 'Mozilla/5.0 (compatible; bingbot/2.0)', 'Bytespider']) {
       const r = await decide(own({ headers: { 'user-agent': ua } }), c, new MemoryLedger());
-      expect(r.decision, ua).toBe('COMPLETA');
-      expect(['allowlist', 'ai_policy'], ua).toContain(r.reason);
+      expect(r, ua).toMatchObject({ decision: 'COMPLETA', reason: 'allowlist' });
     }
+    const ia = await decide(own({ headers: { 'user-agent': 'Mozilla/5.0 (compatible; GPTBot/1.1)' } }), c, new MemoryLedger());
+    expect(ia).toMatchObject({ decision: 'REDUZIDA', reason: 'ai_policy', location: PAGE });
   });
 
-  it('clone não mudou: 1º hit continua COMPLETA first_hit mesmo com regra que casa', async () => {
-    const r = await decide(req({ headers: BOT }), withRule('REDUZIDA'), new MemoryLedger());
+  it('clone: 1º hit de humano continua COMPLETA first_hit mesmo com regra que casa', async () => {
+    const r = await decide(req({ country: 'XX' }), withRule('REDUZIDA'), new MemoryLedger());
     expect(r).toMatchObject({ decision: 'COMPLETA', reason: 'first_hit' });
   });
 });

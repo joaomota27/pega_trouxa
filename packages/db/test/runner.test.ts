@@ -5,13 +5,13 @@ import { emptyDb, MIGRATIONS } from './helpers';
 const m = (name: string, sql: string): Migration => ({ name, sql });
 
 describe('runner de migrations', () => {
-  it('aplica as dezesseis, é idempotente e registra checksum', async () => {
+  it('aplica as dezessete, é idempotente e registra checksum', async () => {
     const { q } = await emptyDb();
     const all = loadMigrations(MIGRATIONS);
-    expect(all).toHaveLength(16);
+    expect(all).toHaveLength(17);
     expect(await migrate(q, all)).toEqual(all.map((x) => x.name));
     expect(await migrate(q, all)).toEqual([]);
-    expect(await q.query('select 1 from schema_migrations')).toHaveLength(16);
+    expect(await q.query('select 1 from schema_migrations')).toHaveLength(17);
   });
 
   it('migration já aplicada que mudou: drift', async () => {

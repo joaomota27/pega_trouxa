@@ -3,8 +3,8 @@ import type { DecisionRecord } from './pipeline';
 import type { RequestInput } from './types';
 
 /**
- * `reduced` = a variante REDUZIDA foi servida. Decisão REDUZIDA com ação `served` = a origem não entregou a
- * variante e o visitante recebeu a página completa (fallback em runtime, registrado como foi).
+ * `reduced` = o visitante foi mandado (302) para a página segura (REDUZIDA). Linhas antigas com ação `served` e decisão
+ * REDUZIDA são do tempo da variante por query.
  */
 export type EnforcedAction = 'served' | 'redirected' | 'blocked' | 'rate_limited' | 'reduced';
 
@@ -59,7 +59,8 @@ function decisionRowError(r: Record<string, unknown>): string | null {
   if (!isNullableNum(d['bucket']) || !isNullableNum(d['effectivePct'])) return 'record.bucket/effectivePct inválidos';
   if (d['decision'] === 'ENCAMINHAR' && (d['rcid'] === null || d['location'] === null)) return 'ENCAMINHAR exige rcid e location';
   if (d['rcid'] !== null && !(typeof d['rcid'] === 'string' && RCID_RE.test(d['rcid']))) return 'rcid fora do formato';
-  if (d['location'] !== null && d['decision'] !== 'ENCAMINHAR') return 'location só existe em ENCAMINHAR';
+  if (d['location'] !== null && d['decision'] === 'COMPLETA') return 'location só existe em ENCAMINHAR e REDUZIDA';
+  if (d['decision'] === 'REDUZIDA' && (d['rcid'] !== null || d['location'] === null)) return 'REDUZIDA exige location e nunca leva rcid';
   const p = d['policy'];
   if (!isObj(p) || !['allow', 'rate_limit', 'block'].includes(p['action'] as string)) return 'record.policy inválida';
   if (!isObj(d['signals']) || !isObj(d['obs'])) return 'record.signals/obs inválidos';

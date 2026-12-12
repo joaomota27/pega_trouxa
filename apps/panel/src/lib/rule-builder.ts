@@ -68,7 +68,7 @@ export const SCORE_PRESETS: readonly { value: number; label: string }[] = [
 export const ACTION_LABEL = {
   COMPLETA: 'Mostrar a página completa',
   ENCAMINHAR: 'Encaminhar para a página de recuperação',
-  REDUZIDA: 'Mostrar a versão reduzida da página',
+  REDUZIDA: 'Mandar para a página segura',
   REDIRECIONAR: 'Redirecionar para outro endereço',
 } as const;
 export type ActionName = keyof typeof ACTION_LABEL;

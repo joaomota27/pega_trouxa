@@ -69,7 +69,7 @@ export function buildRedirectUrl(target: string, incoming: string | URLSearchPar
 
 /**
  * Visão de teste do operador, só em host PRÓPRIO: `?__v=1` força a página completa, `?__v=2` força a REDUZIDA
- * (sem variante configurada, completa). Ignora as regras. Qualquer outro valor não faz nada.
+ * (302 para a página segura; sem ela, completa). Ignora as regras, mas NÃO a segurança por score (vem antes). Qualquer outro valor não faz nada.
  * O edge remove `__v` antes de falar com a origem.
  */
 export const PREVIEW_PARAM = '__v';

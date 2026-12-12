@@ -78,7 +78,10 @@ describe('chegada no host de recuperação: adota o rcid', () => {
 
   it('adota ANTES dos retornos: bloqueio de IA e allowlist também gravam o rcid', async () => {
     const ai = await decide(arrive({ headers: { 'user-agent': 'Mozilla/5.0 (compatible; GPTBot/1.1)' } }), cfg(), new MemoryLedger());
-    expect(ai).toMatchObject({ reason: 'ai_policy', rcid: GOOD });
+    expect(ai).toMatchObject({ reason: 'safe_unavailable', decision: 'COMPLETA', rcid: GOOD });
+    // com página segura a decisão é REDUZIDA, que nunca leva rcid
+    const ai2 = await decide(arrive({ headers: { 'user-agent': 'Mozilla/5.0 (compatible; GPTBot/1.1)' } }), cfg({ safePages: { 'rec.example': 'https://seguro.example/p' } }), new MemoryLedger());
+    expect(ai2).toMatchObject({ decision: 'REDUZIDA', reason: 'ai_policy', rcid: null });
     const al = await decide(arrive({ headers: { 'user-agent': 'facebookexternalhit/1.1' } }), cfg(), new MemoryLedger());
     expect(al).toMatchObject({ reason: 'allowlist', rcid: GOOD });
   });

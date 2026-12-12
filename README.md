@@ -10,15 +10,18 @@ uma fração desses visitantes ao seu domínio, preservando a atribuição da ca
 |---|---|
 | Cópia da página que ainda aponta para o seu edge (proxy/CNAME) | O edge vê um `Host` fora da sua lista e aloca por **retorno de fingerprint**: 1º hit completo, do 2º em diante entra a alocação, com bucket estável e teto por hora. Resposta: `302`. |
 | Cópia só em HTML (sem edge) | Um **snippet de ~1,1 KB** inline na página. Fora dos seus domínios ele avisa o edge (`POST /o`) e, a partir do 2º carregamento, redireciona a fração `PCT`. |
-| Crawlers de IA e automação | Política **separada do conteúdo**: crawler de IA identificado é bloqueado (403) ou limitado; score alto só aplica rate limit (429). Nunca troca a página. |
+| Crawlers de IA e ferramentas | Crawler de IA identificado e score alto (≥ 85, `SAFE_SCORE`) recebem a **página segura** (302 para `safe_url`), já no 1º hit; score médio (70 a 84) só leva rate limit (429). Sem `safe_url` no domínio: `COMPLETA` com `reason: safe_unavailable` (nunca 403, nunca 404). |
 
 O resultado de conteúdo tem **três saídas**: `COMPLETA`, `ENCAMINHAR` e `REDUZIDA`. A alocação só decide
-`COMPLETA` e `ENCAMINHAR`; `REDUZIDA` (a mesma página sem a camada comercial, headline e ângulo preservados) só sai de
-uma **regra** com essa ação. Ver "Fase 2" nos limites e no fim desta seção.
+`COMPLETA` e `ENCAMINHAR`; `REDUZIDA` = **página segura**: um `302` para a `safe_url` do domínio (sem teto, sem `rcid`, sem 429). Sai de: crawler de IA
+(política `block`), score ≥ 85, regra com essa ação e `?__v=2`. **Ordem fixa, curto-circuito no primeiro match:** (1) crawler de IA → `REDUZIDA`;
+(2) allowlist de plataforma de anúncio → **`COMPLETA`**; (3) allowlist própria e de cliente → `COMPLETA`; (4) score ≥ 85 → `REDUZIDA`
+(1º hit); (5) regra; (6) alocação (só clone, só retorno); (7) fallback `COMPLETA`. Regra nunca sobrepõe 1 a 4. A variante por query (`?param=value`)
+e a busca/re-serviço da página pelo edge **não existem mais**.
 
-**Domínio `safe` e página segura:** `domains.kind` ∈ `own` | `safe` (padrão `own`). Host `safe` vai em `safeHosts`, **nunca** em `ownHosts` (nem por sufixo, nos dois sentidos: `ConfigError`). Quem chega num host `safe` recebe a página do host e o edge **não decide nada** (sem regra, alocação, score, política nem linha de decisão); `parseBeacon` rejeita beacon de host `safe` (`safe_host`). `domains.safe_url` (antes `decoy_url`; só em domínio `own`) é a página segura do domínio: https e **o host dela tem que ser `safe`** (violação = `ConfigError` na carga do edge e bloqueio no publish; o painel também recusa ao salvar). Em REDUZIDA, se o host tem página segura o edge a busca direto (sem cookies nem headers do visitante; só 200 + HTML, senão página completa) e NÃO pede `?param=value` à origem; sem ela vale a variante por query. REDUZIDA existe se houver variante OU página segura para o host. O painel só grava depois de abrir as duas páginas e recusar HTML idêntico (só https público). `recoveryUrl` segue exigindo host `own`. O código das cópias (snippet) também ignora hosts `safe`.
+**Domínio `safe` e página segura:** `domains.kind` ∈ `own` | `safe` (padrão `own`). Host `safe` vai em `safeHosts`, **nunca** em `ownHosts` (nem por sufixo, nos dois sentidos: `ConfigError`). Quem chega num host `safe` recebe a página do host e o edge **não decide nada** (sem regra, alocação, score, política nem linha de decisão); `parseBeacon` rejeita beacon de host `safe` (`safe_host`). `domains.safe_url` (antes `decoy_url`; só em domínio `own`) é a página segura do domínio: https e **o host dela tem que ser `safe`** (violação = `ConfigError` na carga do edge e bloqueio no publish; o painel também recusa ao salvar). Em REDUZIDA o edge responde `302` para essa URL (não a busca nem a re-serve); host que não é próprio (cópia) usa a página segura do domínio da `recoveryUrl`. Sem página segura: `COMPLETA` com `safe_unavailable`. O painel só grava depois de abrir as duas páginas e recusar HTML idêntico (só https público). `recoveryUrl` segue exigindo host `own`. O código das cópias (snippet) também ignora hosts `safe`.
 
-**Visão de teste (`__v`):** em host PRÓPRIO, `?__v=1` força a página completa e `?__v=2` a REDUZIDA (sem variante: completa), ignorando as regras; `reason: preview`. Não vale em clone. Plataformas e crawlers de IA saem antes. O edge remove `__v` antes da origem. **Qualquer pessoa que souber o parâmetro o usa** (ex.: um espião pode pedir `__v=1` para escapar de uma regra); não é um segredo.
+**Visão de teste (`__v`):** em host PRÓPRIO, `?__v=1` força a página completa e `?__v=2` a REDUZIDA (302 para a página segura; sem ela, completa), ignorando as regras; `reason: preview`. Não vale em clone. Plataformas e crawlers de IA saem antes. O edge remove `__v` antes da origem. **Qualquer pessoa que souber o parâmetro o usa** (ex.: um espião pode pedir `__v=1` para escapar de uma regra; **não** escapa da segurança por score, que vem antes); não é um segredo.
 
 **Escopo por caminho:** `rule.scope` (opcional, `/…`, sem query, até 128) limita a regra ao caminho e ao que está abaixo dele, com fronteira de segmento (`/oferta` cobre `/oferta/x`, não `/oferta2`). Vale em own e clone. Escopo inválido descarta só aquela regra, com aviso.
 
@@ -35,10 +38,11 @@ pausa da alocação. Plataformas de anúncio e crawlers de IA saem antes das reg
   Mediapartners, Googlebot), Bing, TikTok e Bytespider estão numa lista fixa no código
   (`packages/core/src/allowlist.ts`) que o painel não edita. Elas não passam por score, rate
   limit nem alocação.
-- Crawler de IA é bloqueado **antes** da allowlist, mas UA de plataforma nunca é bloqueado por nome.
+- Crawler de IA é tratado **antes** da allowlist (vai para a página segura), mas UA de plataforma nunca é tratado por nome como IA.
+- **Plataforma de anúncio nunca recebe a página segura**, nem por regra, nem por score, nem por `__v`: o passo 2 devolve sempre `COMPLETA`. Não há opção para mudar isso.
 - O referer da biblioteca de anúncios **sozinho não isenta ninguém** (é o clique humano de quem achou
   o anúncio): só vale junto de UA de crawler ou ASN da Meta.
-- 1º hit de um fingerprint é sempre `COMPLETA`. Exceção: a **primeira carga** no clone nunca redireciona
+- 1º hit de **humano** (score < 85) é sempre `COMPLETA`; ferramenta detectada recebe a página segura já no 1º hit. Exceção: a **primeira carga** no clone nunca redireciona
   (marcador `localStorage` de 24 h, só o instante, nunca a decisão).
 - Todo redirect leva `utm_source`, `utm_campaign`, `fbclid`, `gclid`, `ttclid` e um `rcid` próprio.
 - Falha do ledger (Redis) **abre** para `COMPLETA`; só `LedgerError` faz isso, qualquer outro erro é bug e propaga.
@@ -176,11 +180,7 @@ Ver `.env.example`. Resumo:
     snapshot ativo o parser do edge carrega e quantas descarta, com o motivo (calculado sobre o snapshot publicado,
     não confirma o que um edge real carregou).
 - **Fase 2 (feita: variante, regra REDUZIDA, alocação por origem)**
-  - **Variante:** o edge pede à origem `?param=value` (padrão sugerido `dv=r`, configurável em Domínios; nunca header)
-    e serve a resposta se for 200 com HTML. Sem variante configurada, ou origem que responde 404, não-HTML ou erro, o
-    visitante recebe a página completa: sem config a decisão vira `COMPLETA` com `reason: variant_unavailable`; com a
-    origem falhando em runtime a decisão fica `REDUZIDA` e o log registra ação `served` (variante servida = ação `reduced`).
-    O parâmetro forjado pelo visitante é removido antes da origem. **A origem precisa implementar a variante: nada aqui a gera.**
+  - **Variante por query: REMOVIDA.** Substituída pela página segura (302 para `safe_url`); a chave `variant` e a migration 017 apagam o que restava. Registros antigos com `variant_unavailable` seguem legíveis no log.
   - **Quem nunca recebe REDUZIDA:** 1º hit no clone, plataformas de anúncio,
     allowlist e crawler de IA (todos decididos antes das regras). Pausar a alocação só afeta ENCAMINHAR. REDUZIDA não
     consome o teto por hora e **não conta em "Recuperados"** (sem rcid).

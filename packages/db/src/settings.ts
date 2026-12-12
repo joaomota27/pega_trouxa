@@ -16,7 +16,6 @@ export const SETTING_KEYS = [
   'snippetMinVersion',
   'snippetCurrentVersion',
   'allocation',
-  'variant',
 ] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 
@@ -100,15 +99,6 @@ export function validateSetting(key: string, v: unknown): void {
           if (!isNum(x) || x < 0 || x > 100) bad(`originPct.${k}: 0-100`);
         }
       }
-      return;
-    }
-    case 'variant': {
-      if (v === null) return; // sem variante
-      if (typeof v !== 'object' || Array.isArray(v)) return bad('objeto { param, value } ou null');
-      const t = /^[A-Za-z0-9_-]{1,32}$/;
-      const o = v as Record<string, unknown>;
-      if (typeof o['param'] !== 'string' || !t.test(o['param'])) bad('param: [A-Za-z0-9_-] até 32');
-      if (typeof o['value'] !== 'string' || !t.test(o['value'])) bad('value: [A-Za-z0-9_-] até 32');
       return;
     }
     default:

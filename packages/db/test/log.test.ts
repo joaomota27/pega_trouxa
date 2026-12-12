@@ -353,9 +353,18 @@ describe('REDUZIDA no log e nos cartões', () => {
     expect(await recoveredTotals(q, new Date(T - 1000), new Date(T + 1000))).toEqual({ recovered: 0, arrivals: 0 });
   });
 
-  it('REDUZIDA com location ou rcid é recusada pelo banco', async () => {
-    const bad = red('r9', 'reduced');
-    (bad as { record: { location: string | null } }).record.location = 'https://x/';
-    await expect(ingest(q, [bad])).rejects.toThrow();
+  it('REDUZIDA = página segura: com location e SEM rcid é aceita; com rcid ou COMPLETA com location, o banco recusa', async () => {
+    const ok = red('r8', 'reduced');
+    (ok as { record: { location: string | null } }).record.location = 'https://seguro.example/p';
+    await expect(ingest(q, [ok])).resolves.toBeDefined();
+    expect((await listDecisions(q, { decision: 'REDUZIDA' })).map((r) => r.request_id)).toContain('r8');
+    const comRcid = red('r9', 'reduced');
+    (comRcid as { record: { location: string | null; rcid: string | null } }).record.location = 'https://seguro.example/p';
+    (comRcid as { record: { rcid: string | null } }).record.rcid = 'rc_abc123';
+    await expect(ingest(q, [comRcid])).rejects.toThrow();
+    const completa = red('r10', 'served');
+    (completa as { record: { decision: string; location: string | null } }).record.decision = 'COMPLETA';
+    (completa as { record: { location: string | null } }).record.location = 'https://x/';
+    await expect(ingest(q, [completa])).rejects.toThrow();
   });
 });

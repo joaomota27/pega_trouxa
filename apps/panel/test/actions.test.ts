@@ -70,7 +70,6 @@ describe('guarda das server actions (cadeia real: cookie → sessão no banco �
       ['toggleDomain', () => dom.toggleDomainAction(null, fd({ host: 'a.com', enabled: 'false' }))],
       ['removeDomain', () => dom.removeDomainAction(null, fd({ host: 'a.com' }))],
       ['saveRecovery', () => dom.saveRecoveryAction(null, fd({ recoveryUrl: 'https://x.example/' }))],
-      ['saveVariant', () => dom.saveVariantAction(null, fd({ param: 'dv', value: 'r' }))],
       ['saveSnippet', () => dom.saveSnippetAction(null, fd({ snippetCurrentVersion: '3', snippetMinVersion: '1' }))],
       ['createRule', () => rules.createRuleAction(null, fd({ name: 'r', field: 'country', op: 'eq', value: 'BR', action: 'REDUZIDA', advanced: '' }))],
       ['dryRun', () => rules.dryRunAction(null, fd({ id: '00000000-0000-0000-0000-000000000000' }))],

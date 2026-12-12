@@ -32,23 +32,12 @@ export interface DesvioConfig extends AllowConfig, PolicyConfig {
   /** regras ativas, em ordem de avaliação; só valem no retorno do fingerprint, em origem clone */
   rules: readonly Rule[];
   /**
-   * Como pedir a variante REDUZIDA à origem: o edge acrescenta `?param=value` à requisição que faz à origem
-   * (nunca header). null = sem variante: regra REDUZIDA degrada para COMPLETA (`variant_unavailable`).
-   */
-  variant: VariantConfig | null;
-  /**
    * Página alternativa (sem preço) por domínio próprio: host → URL https. Em REDUZIDA, o edge busca ESTA página
-   * no lugar de pedir `?param=value` à origem. Sem entrada para o host, vale a variante por query.
+   * É o destino do 302 de REDUZIDA. Sem entrada para o host (nem para o domínio da recuperação, em cópias): safe_unavailable.
    */
   safePages: Readonly<Record<string, string>>;
 }
 
-export interface VariantConfig {
-  param: string;
-  value: string;
-}
-
-const VARIANT_TOKEN = /^[A-Za-z0-9_-]{1,32}$/;
 
 /** Config inválida de um jeito que não deve passar em silêncio (ex.: IP fora do suporte). */
 export class ConfigError extends Error {
@@ -87,7 +76,6 @@ export function defaultConfig(overrides: Partial<DesvioConfig> = {}): DesvioConf
     snippetMinVersion: 1,
     snippetCurrentVersion: 3,
     rules: [],
-    variant: null,
     safePages: {},
     safeHosts: [],
     allocation: { paused: false, globalPct: 0, epoch: 1, hourlyCap: 1000, ttlSec: 86400 },
@@ -197,17 +185,6 @@ export function parseConfig(raw: unknown, onIssue: (message: string) => void = (
   }
   if (Object.keys(originPct).length > 0) allocation.originPct = originPct;
 
-  const rawVariant = o['variant'];
-  let variant: VariantConfig | null = null;
-  if (rawVariant !== undefined && rawVariant !== null) {
-    const v = rawVariant as Record<string, unknown>;
-    if (typeof v === 'object' && typeof v['param'] === 'string' && typeof v['value'] === 'string' && VARIANT_TOKEN.test(v['param']) && VARIANT_TOKEN.test(v['value'])) {
-      variant = { param: v['param'], value: v['value'] };
-    } else {
-      onIssue('variant: esperado { param, value } com [A-Za-z0-9_-] até 32; variante desligada');
-    }
-  }
-
   // Hosts de página segura: nunca em ownHosts (nem por sufixo, nos dois sentidos).
   const safeHosts = strList(o['safeHosts']) ?? [];
   for (const sh of safeHosts) {
@@ -266,7 +243,6 @@ export function parseConfig(raw: unknown, onIssue: (message: string) => void = (
       Math.trunc(num(o['snippetCurrentVersion']) ?? d.snippetCurrentVersion),
     ),
     rules: parseRules(o['rules'], onIssue),
-    variant,
     safePages,
     safeHosts,
     allocation,
@@ -274,22 +250,36 @@ export function parseConfig(raw: unknown, onIssue: (message: string) => void = (
   };
 }
 
-/** Página alternativa do host (ou do domínio próprio que o cobre, subdomínios valem). null = sem página alternativa. */
-export function safePageFor(cfg: Pick<DesvioConfig, 'safePages'>, host: string): string | null {
-  const h = normalizeHost(host);
-  let best: string | null = null;
-  let bestLen = -1;
-  for (const [k, u] of Object.entries(cfg.safePages ?? {})) {
-    if ((h === k || h.endsWith(`.${k}`)) && k.length > bestLen) {
-      best = u;
-      bestLen = k.length;
+/**
+ * Página segura do host: a do domínio próprio que o cobre (exato ou subdomínio, o mais específico). Host que NÃO é
+ * próprio (cópia/clone) usa a do domínio da página de recuperação, que é o site que está sendo copiado.
+ * null = sem página segura.
+ */
+export function safePageFor(cfg: Pick<DesvioConfig, 'safePages'> & Partial<Pick<DesvioConfig, 'ownHosts' | 'recoveryUrl'>>, host: string): string | null {
+  const lookup = (hostname: string): string | null => {
+    const h = normalizeHost(hostname);
+    let best: string | null = null;
+    let bestLen = -1;
+    for (const [k, u] of Object.entries(cfg.safePages ?? {})) {
+      if ((h === k || h.endsWith(`.${k}`)) && k.length > bestLen) {
+        best = u;
+        bestLen = k.length;
+      }
+    }
+    return best;
+  };
+  const direct = lookup(host);
+  if (direct !== null) return direct;
+  if (cfg.ownHosts && cfg.recoveryUrl && !isOwnHost(host, cfg.ownHosts)) {
+    try {
+      return lookup(new URL(cfg.recoveryUrl).hostname);
+    } catch {
+      return null;
     }
   }
-  return best;
+  return null;
 }
 
-/** REDUZIDA tem como ser servida: variante por query ou página alternativa para este host. */
-export const canReduce = (cfg: Pick<DesvioConfig, 'variant' | 'safePages'>, host: string): boolean => cfg.variant !== null || safePageFor(cfg, host) !== null;
 
 /** O host é de página segura (exato ou subdomínio de um safeHost)? */
 export const isSafeHost = (cfg: Pick<DesvioConfig, 'safeHosts'>, host: string): boolean => isOwnHost(host, cfg.safeHosts ?? []);

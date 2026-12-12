@@ -99,15 +99,15 @@ describe('edge: fluxo de conteúdo', () => {
     }
   });
 
-  it('crawler de IA recebe 403 por política, sem tocar o ledger', async () => {
+  it('crawler de IA nunca recebe 403: sem página segura, a completa (safe_unavailable); sem tocar o ledger', async () => {
     const { call, rows } = setup();
     const r = await call('https://meusite.com.br/', { 'user-agent': 'Mozilla/5.0 (compatible; GPTBot/1.1)' });
-    expect(r.status).toBe(403);
-    expect(rows[0]).toMatchObject({ kind: 'decision', action: 'blocked' });
+    expect(r.status).toBe(200);
+    expect(rows[0]).toMatchObject({ kind: 'decision', action: 'served', record: { decision: 'COMPLETA', reason: 'safe_unavailable' } });
   });
 
-  it('score alto no clone: rate limit por fingerprint, nunca 403', async () => {
-    const { call } = setup();
+  it('score médio (70 a 84) no clone: rate limit por fingerprint, nunca 403 (de 85 para cima vai à página segura)', async () => {
+    const { call } = setup({ cfg: { ...CFG, weights: { hints_inconsistent: 0 } } });
     const h = { 'user-agent': 'python-requests/2.31.0' };
     const codes: number[] = [];
     for (let i = 0; i < 4; i++) codes.push((await call('https://clone.example/', h)).status);
@@ -115,8 +115,8 @@ describe('edge: fluxo de conteúdo', () => {
     expect(codes).toEqual([200, 302, 429, 429]);
   });
 
-  it('score alto no PRÓPRIO site: nunca 429 (rateLimitApplied false), o veredito fica registrado', async () => {
-    const { call, rows } = setup();
+  it('score médio no PRÓPRIO site: nunca 429 (rateLimitApplied false), o veredito fica registrado', async () => {
+    const { call, rows } = setup({ cfg: { ...CFG, weights: { hints_inconsistent: 0 } } });
     const h = { 'user-agent': 'python-requests/2.31.0' };
     const codes: number[] = [];
     for (let i = 0; i < 6; i++) codes.push((await call('https://meusite.com.br/', h)).status);
@@ -143,12 +143,12 @@ describe('edge: fluxo de conteúdo', () => {
     }
   });
 
-  it('GPTBot vindo de ASN do Google continua 403', async () => {
+  it('GPTBot vindo de ASN do Google: a política de IA vem antes da allowlist (sem página segura, 200 completa)', async () => {
     const { deps } = setup();
     const handle = createHandler(deps);
     const req = new Request('https://meusite.com.br/', { headers: { ...BROWSER, 'user-agent': 'Mozilla/5.0 (compatible; GPTBot/1.1)' } });
     Object.defineProperty(req, 'cf', { value: { asn: 15169 } });
-    expect((await handle(req, { waitUntil: () => undefined })).status).toBe(403);
+    expect((await handle(req, { waitUntil: () => undefined })).status).toBe(200);
   });
 
   it('sem config válida: só repassa, não loga, não redireciona', async () => {
@@ -331,7 +331,7 @@ describe('edge: regras do snapshot', () => {
   });
 
   it('o log mantém o veredito rate_limit e marca rateLimitApplied false (nada reescrito para allow)', async () => {
-    const { call, rows } = setup({ cfg: withRule('COMPLETA') });
+    const { call, rows } = setup({ cfg: { ...withRule('COMPLETA'), weights: { hints_inconsistent: 0 } } });
     for (let i = 0; i < 3; i++) await call('https://clone.example/', { 'user-agent': 'python-requests/2.31', accept: '*/*' });
     const ruled = rows.filter((x) => x.kind === 'decision' && x.record.reason === 'rule');
     expect(ruled.length).toBeGreaterThan(0);
@@ -339,170 +339,96 @@ describe('edge: regras do snapshot', () => {
   });
 
   it('SEM regra o mesmo bot leva 429 (controle do teste acima)', async () => {
-    const { call } = setup();
+    const { call } = setup({ cfg: { ...CFG, weights: { hints_inconsistent: 0 } } });
     const st: number[] = [];
     for (let i = 0; i < 5; i++) st.push((await call('https://clone.example/', { 'user-agent': 'python-requests/2.31', accept: '*/*' })).status);
     expect(st).toContain(429);
   });
 });
 
-describe('edge: variante REDUZIDA', () => {
-  const VAR = { param: 'dv', value: 'r' };
-  const cfgVar = (variant: typeof VAR | null = VAR) =>
-    defaultConfig({
-      ...CFG,
-      variant,
-      allocation: { ...CFG.allocation, globalPct: 0 },
-      rules: [{ id: 'red', name: 'reduzida', action: 'REDUZIDA' as const, condition: { field: 'path' as const, op: 'contains' as const, value: '/oferta' } }],
-    });
-  const html = (body: string, status = 200, type = 'text/html; charset=utf-8') => new Response(body, { status, headers: { 'content-type': type } });
-  const origin = (req: Request) => (new URL(req.url).searchParams.get('dv') === 'r' ? html('VARIANTE') : html('COMPLETA'));
+describe('edge: REDUZIDA = página segura (302 para safe_url)', () => {
+  const PAGE = 'https://seguro.example/oferta';
+  const BOTUA = { 'user-agent': 'python-requests/2.31', accept: '*/*' };
+  const cfgSafe = (withPage = true): DesvioConfig => ({
+    ...CFG,
+    safeHosts: withPage ? ['seguro.example'] : [],
+    safePages: withPage ? { 'meusite.com.br': PAGE, 'clone.example': PAGE } : {},
+    allocation: { ...CFG.allocation, globalPct: 0 },
+    rules: [{ id: 'red', name: 'segura', action: 'REDUZIDA' as const, condition: { field: 'path' as const, op: 'contains' as const, value: '/oferta' } }],
+  });
+  const html = (body: string) => new Response(body, { status: 200, headers: { 'content-type': 'text/html' } });
+  const decisions = (rows: LogRow[]) => rows.filter((x) => x.kind === 'decision');
 
-  it('retorno com regra REDUZIDA: a origem é chamada com ?dv=r, o corpo é a variante e a ação é reduced', async () => {
-    const { call, rows, upstreamCalls } = setup({ cfg: cfgVar(), upstream: origin });
+  it('regra REDUZIDA no retorno (clone): 302 para a safe_url, sem rcid, sem chamar a origem, ação reduced', async () => {
+    const { call, rows, upstreamCalls } = setup({ cfg: cfgSafe(), upstream: () => html('COMPLETA') });
     const first = await call('https://clone.example/oferta?utm_source=fb');
-    expect(await first.text()).toBe('COMPLETA'); // 1º hit nunca recebe variante
+    expect(first.status).toBe(200); // 1º hit de humano: venda
+    const n = upstreamCalls.length;
     const second = await call('https://clone.example/oferta?utm_source=fb');
-    expect(second.status).toBe(200);
-    expect(await second.text()).toBe('VARIANTE');
+    expect(second.status).toBe(302);
+    expect(second.headers.get('location')).toBe(PAGE);
     expect(second.headers.get('cache-control')).toBe('no-store');
-    expect(new URL(upstreamCalls.at(-1)!).searchParams.get('dv')).toBe('r');
-    expect(new URL(upstreamCalls.at(-1)!).searchParams.get('utm_source')).toBe('fb'); // o resto da query segue
-    const last = rows.filter((x) => x.kind === 'decision').at(-1);
-    expect(last).toMatchObject({ action: 'reduced', status: 200, record: { decision: 'REDUZIDA', reason: 'rule', location: null, rcid: null } });
+    expect(upstreamCalls.length).toBe(n); // o edge não busca nem re-serve a página segura
+    expect(decisions(rows).at(-1)).toMatchObject({ action: 'reduced', status: 302, record: { decision: 'REDUZIDA', reason: 'rule', location: PAGE, rcid: null } });
   });
 
-  it('a variante vai por query, NUNCA por header: os headers da requisição à origem são os do visitante', async () => {
-    const seen: Request[] = [];
-    const { call } = setup({ cfg: cfgVar(), upstream: (r) => (seen.push(r), origin(r)) });
-    await call('https://clone.example/oferta', { 'accept-language': 'pt-BR' });
-    await call('https://clone.example/oferta', { 'accept-language': 'pt-BR' });
-    const v = seen.at(-1)!;
-    const names: string[] = [];
-    v.headers.forEach((_x, k) => names.push(k));
-    expect(names.some((n) => n.startsWith('x-') || n.includes('desvio') || n.includes('variant'))).toBe(false);
+  it('domínio próprio: a regra vale já no 1º hit (302 para a página segura)', async () => {
+    const { call } = setup({ cfg: cfgSafe() });
+    const r = await call('https://meusite.com.br/oferta');
+    expect(r.status).toBe(302);
+    expect(r.headers.get('location')).toBe(PAGE);
   });
 
-  it('origem sem variante (404, não-HTML ou erro): página completa, registrada como REDUZIDA + served', async () => {
-    for (const bad of [() => html('nada', 404), () => html('{}', 200, 'application/json'), () => { throw new Error('origem fora'); }]) {
-      let n = 0;
-      const { call, rows } = setup({
-        cfg: cfgVar(),
-        upstream: (r) => {
-          n++;
-          if (new URL(r.url).searchParams.get('dv') === 'r') return bad();
-          return html('COMPLETA');
-        },
-      });
-      await call('https://clone.example/oferta');
-      const res = await call('https://clone.example/oferta');
-      expect(await res.text()).toBe('COMPLETA');
-      expect(n).toBeGreaterThanOrEqual(3);
-      const last = rows.filter((x) => x.kind === 'decision').at(-1);
-      expect(last).toMatchObject({ action: 'served', record: { decision: 'REDUZIDA' } });
+  it('sem página segura para o domínio: página completa 200 e COMPLETA safe_unavailable, nunca 404 nem 403', async () => {
+    const { call, rows } = setup({ cfg: cfgSafe(false), upstream: () => html('COMPLETA') });
+    const r = await call('https://meusite.com.br/oferta');
+    expect(r.status).toBe(200);
+    expect(await r.text()).toBe('COMPLETA');
+    expect(decisions(rows).at(-1)).toMatchObject({ action: 'served', record: { decision: 'COMPLETA', reason: 'safe_unavailable' } });
+  });
+
+  it('ferramenta (score alto) vai para a página segura já no 1º hit e nunca leva 429', async () => {
+    const { call } = setup({ cfg: cfgSafe() });
+    for (let i = 0; i < 6; i++) {
+      const r = await call('https://clone.example/', BOTUA);
+      expect(r.status).toBe(302);
+      expect(r.headers.get('location')).toBe(PAGE);
     }
   });
 
-  it('sem variante na config: a regra REDUZIDA degrada para COMPLETA e a origem nunca vê o parâmetro', async () => {
-    const { call, upstreamCalls, rows } = setup({ cfg: cfgVar(null), upstream: origin });
-    await call('https://clone.example/oferta');
-    const r = await call('https://clone.example/oferta');
-    expect(await r.text()).toBe('COMPLETA');
-    expect(upstreamCalls.every((u) => !u.includes('dv='))).toBe(true);
-    expect(rows.filter((x) => x.kind === 'decision').at(-1)).toMatchObject({ record: { decision: 'COMPLETA', reason: 'variant_unavailable' } });
+  it('crawler de IA: 302 para a página segura (nunca 403); sem página, 200', async () => {
+    const ia = { 'user-agent': 'Mozilla/5.0 (compatible; GPTBot/1.1)' };
+    const a = await setup({ cfg: cfgSafe() }).call('https://clone.example/', ia);
+    expect(a.status).toBe(302);
+    const b = await setup({ cfg: cfgSafe(false) }).call('https://clone.example/', ia);
+    expect(b.status).toBe(200);
   });
 
-  it('visitante que forja ?dv=r não ganha a variante: o parâmetro some antes da origem (domínio próprio sem regra que case, e 1º hit no clone)', async () => {
-    const { call, upstreamCalls } = setup({ cfg: cfgVar(), upstream: origin });
-    const own = await call('https://meusite.com.br/outra?dv=r'); // a regra só casa /oferta
-    expect(await own.text()).toBe('COMPLETA');
-    const first = await call('https://clone.example/oferta?dv=r');
-    expect(await first.text()).toBe('COMPLETA');
-    expect(upstreamCalls.every((u) => !u.includes('dv='))).toBe(true);
+  it('plataforma de anúncio NUNCA é mandada para a página segura: 200 sempre, com regra que casa e com score alto', async () => {
+    const { call } = setup({ cfg: cfgSafe() });
+    for (const ua of ['facebookexternalhit/1.1', 'Mozilla/5.0 (compatible; Googlebot/2.1)', 'Mozilla/5.0 (compatible; AdsBot-Google)', 'Bytespider', 'Mozilla/5.0 (compatible; bingbot/2.0)']) {
+      for (let i = 0; i < 3; i++) {
+        const r = await call('https://clone.example/oferta', { 'user-agent': ua });
+        expect(r.status, ua).toBe(200);
+      }
+    }
   });
 
-  it('regra REDUZIDA vale no domínio próprio, também no 1º hit: recebe a variante e a origem vê ?dv=r', async () => {
-    const { call, upstreamCalls, rows } = setup({ cfg: cfgVar(), upstream: origin });
-    const r = await call('https://meusite.com.br/oferta');
-    expect(await r.text()).toBe('VARIANTE');
-    expect(upstreamCalls.some((u) => u.includes('dv=r'))).toBe(true);
-    expect(rows.filter((x) => x.kind === 'decision').at(-1)).toMatchObject({ action: 'reduced', record: { decision: 'REDUZIDA', origin: 'own', reason: 'rule' } });
-  });
-
-  it('__v=2 em host próprio devolve a variante; __v=1 a completa; __v nunca chega na origem', async () => {
-    const { call, upstreamCalls, rows } = setup({ cfg: cfgVar(), upstream: origin });
-    expect(await (await call('https://meusite.com.br/oferta?__v=2')).text()).toBe('VARIANTE');
+  it('__v=2 em host próprio manda para a página segura; __v=1 a completa; __v nunca chega na origem', async () => {
+    const { call, upstreamCalls, rows } = setup({ cfg: cfgSafe(), upstream: () => html('COMPLETA') });
+    const two = await call('https://meusite.com.br/oferta?__v=2');
+    expect(two.status).toBe(302);
+    expect(two.headers.get('location')).toBe(PAGE);
     expect(await (await call('https://meusite.com.br/oferta?__v=1')).text()).toBe('COMPLETA');
     expect(upstreamCalls.length).toBeGreaterThan(0);
     expect(upstreamCalls.every((u) => !u.includes('__v'))).toBe(true);
-    expect(rows.filter((x) => x.kind === 'decision').map((x) => (x as { record: { reason: string } }).record.reason)).toEqual(['preview', 'preview']);
+    expect(decisions(rows).map((x) => (x as { record: { reason: string } }).record.reason)).toEqual(['preview', 'preview']);
   });
 
-  it('plataforma de anúncio e crawler de IA nunca recebem variante, mesmo com regra que casa', async () => {
-    const { call } = setup({ cfg: cfgVar(), upstream: origin });
-    for (let i = 0; i < 3; i++) {
-      const fb = await call('https://clone.example/oferta', { 'user-agent': 'facebookexternalhit/1.1' });
-      expect(await fb.text()).toBe('COMPLETA');
-    }
-    for (let i = 0; i < 2; i++) {
-      const ai = await call('https://clone.example/oferta', { 'user-agent': 'Mozilla/5.0 (compatible; GPTBot/1.1)' });
-      expect(ai.status).toBe(403);
-    }
-  });
-});
-
-describe('edge: página alternativa (decoy)', () => {
-  const DECOY = 'https://semprecos.example/oferta';
-  const cfgD = (over: Partial<DesvioConfig> = {}): DesvioConfig => ({
-    ...CFG,
-    variant: { param: 'dv', value: 'r' },
-    safeHosts: ['semprecos.example'],
-    safePages: { 'meusite.com.br': DECOY },
-    allocation: { ...CFG.allocation, globalPct: 0 },
-    rules: [{ id: 'red', name: 'r', action: 'REDUZIDA' as const, condition: { field: 'path' as const, op: 'contains' as const, value: '/oferta' } }],
-    ...over,
-  });
-  const html = (b: string, status = 200) => new Response(b, { status, headers: { 'content-type': 'text/html' } });
-  it('REDUZIDA com decoy: serve a página alternativa, sem cookie nem header do visitante, e não chama a origem', async () => {
-    const calls: Array<{ url: string; init: RequestInit }> = [];
-    const rows: LogRow[] = [];
-    const upstreamCalls: string[] = [];
-    const deps: Deps = {
-      config: { get: () => Promise.resolve(cfgD()) },
-      ledger: new MemoryLedger(),
-      sink: { write: (r) => (rows.push(r), Promise.resolve()) },
-      upstream: (r) => (upstreamCalls.push(r.url), Promise.resolve(html('COMPLETA'))),
-      fetchUrl: (url, init) => (calls.push({ url, init }), Promise.resolve(html('SEM-PRECO'))),
-      now: () => Date.UTC(2026, 11, 6, 12, 0, 0),
-      newId: () => 'id1',
-    };
-    const handle = createHandler(deps);
-    const res = await handle(new Request('https://meusite.com.br/oferta', { headers: { ...BROWSER, cookie: 'sessao=abc', authorization: 'Bearer x' } }), { waitUntil: () => undefined });
-    expect(await res.text()).toBe('SEM-PRECO');
-    expect(calls).toHaveLength(1);
-    expect(calls[0]!.url).toBe(DECOY);
-    expect(JSON.stringify(calls[0]!.init.headers)).not.toMatch(/cookie|authorization|sessao/i);
-    expect(upstreamCalls).toHaveLength(0);
-  });
-  it('decoy fora do ar (500, não-HTML ou erro): o visitante recebe a página completa', async () => {
-    for (const impl of [() => Promise.resolve(html('x', 500)), () => Promise.resolve(new Response('{}', { headers: { 'content-type': 'application/json' } })), () => Promise.reject(new Error('rede'))]) {
-      const deps: Deps = {
-        config: { get: () => Promise.resolve(cfgD()) },
-        ledger: new MemoryLedger(),
-        sink: { write: () => Promise.resolve() },
-        upstream: () => Promise.resolve(html('COMPLETA')),
-        fetchUrl: impl,
-        now: () => Date.UTC(2026, 11, 6, 12, 0, 0),
-        newId: () => 'id1',
-      };
-      const res = await createHandler(deps)(new Request('https://meusite.com.br/oferta', { headers: BROWSER }), { waitUntil: () => undefined });
-      expect(await res.text()).toBe('COMPLETA');
-    }
-  });
-  it('sem decoy para o host, vale a variante por query como antes', async () => {
-    const seen: string[] = [];
-    const { call } = setup({ cfg: cfgD({ safePages: {} }), upstream: (r) => (seen.push(r.url), new URL(r.url).searchParams.get('dv') === 'r' ? html('VARIANTE') : html('COMPLETA')) });
-    expect(await (await call('https://meusite.com.br/oferta')).text()).toBe('VARIANTE');
+  it('dvr e __v somem da requisição à origem em todo caminho de página completa', async () => {
+    const { call, upstreamCalls } = setup({ cfg: cfgSafe(false), upstream: () => html('COMPLETA') });
+    await call('https://meusite.com.br/outra?dvr=1&__v=1&a=1');
+    expect(upstreamCalls.every((u) => !/dvr|__v/.test(u))).toBe(true);
   });
 });
 
@@ -565,16 +491,12 @@ describe('regra REDIRECIONAR', () => {
     expect((await call('https://meusite.com.br/')).status).toBe(200);
     expect((await call('https://meusite.com.br/?fbclid=abc&dvr=2')).status).toBe(200);
   });
-  it('dvr nunca chega na origem (COMPLETA e fallback), com ou sem variante configurada', async () => {
+  it('dvr nunca chega na origem (página completa e fallback)', async () => {
     const { call, upstreamCalls } = setup({ cfg: cfgRedir() });
     await call('https://meusite.com.br/?x=1&dvr=2');
     await call('https://meusite.com.br/?dvr=1');
     expect(upstreamCalls.length).toBeGreaterThan(0);
     expect(upstreamCalls.every((u) => !u.includes('dvr'))).toBe(true);
-    const v = { ...cfgRedir(), variant: { param: 'dv', value: 'r' } };
-    const w = setup({ cfg: v });
-    await w.call('https://meusite.com.br/?dvr=2&dv=r');
-    expect(w.upstreamCalls.every((u) => !u.includes('dvr') && !u.includes('dv=r'))).toBe(true);
   });
   it('crawler da Meta nunca é redirecionado, mesmo com fbclid', async () => {
     const { call } = setup({ cfg: cfgRedir() });

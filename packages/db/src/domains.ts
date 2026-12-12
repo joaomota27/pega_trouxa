@@ -9,7 +9,7 @@ export interface DomainRow {
   enabled: boolean;
   /** `own` = site do operador; `safe` = domínio da página segura (nunca é próprio) */
   kind: 'own' | 'safe';
-  /** página segura deste domínio `own` (a URL está num host `safe`); null = usa a variante por query */
+  /** página segura deste domínio `own` (a URL está num host `safe`); null = sem página segura (safe_unavailable) */
   safe_url: string | null;
   created_at: Date;
 }

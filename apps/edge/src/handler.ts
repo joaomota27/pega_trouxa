@@ -3,7 +3,6 @@ import {
   checkAllowlist,
   decide,
   isSafeHost,
-  safePageFor,
   normalize,
   parseBeacon,
   PREVIEW_PARAM,
@@ -12,7 +11,6 @@ import {
   type DecisionRecord,
   type DesvioConfig,
   type RequestInput,
-  type VariantConfig,
 } from '@desvio/core';
 import type { ConfigSource, Ctx, EnforcedAction, Ledger, LogSink } from './ports';
 import type { Upstream } from './upstream';
@@ -24,8 +22,6 @@ export interface Deps {
   upstream: Upstream;
   now: () => number;
   newId: () => string;
-  /** busca direta de uma URL (página alternativa). Padrão: fetch global. Injetável nos testes. */
-  fetchUrl?: (url: string, init: RequestInit) => Promise<Response>;
   /** erro inesperado no pipeline (bug): o edge abre para a origem, mas o erro aparece aqui */
   onError?: (e: unknown) => void;
 }
@@ -87,50 +83,16 @@ function noStoreHtml(res: Response): Response {
   return out;
 }
 
-/** Requisição à origem com `?param=value` da variante (nunca header: nada identifica o serviço). */
-function withVariant(request: Request, v: VariantConfig): Request {
-  const u = new URL(request.url);
-  u.searchParams.set(v.param, v.value);
-  return new Request(u.toString(), request);
-}
-
 /**
- * Visitante que forja o parâmetro da variante na URL não ganha a variante: o parâmetro some antes da origem.
- * O contador de saltos (`dvr`) e a visão de teste (`__v`) também somem: são só do sistema, a origem nunca os vê.
+ * O contador de saltos (`dvr`) e a visão de teste (`__v`) são só do sistema: somem da requisição antes da origem,
+ * em todo caminho (página completa, host safe e fallback). A origem nunca os vê.
  */
-function withoutVariantParam(request: Request, v: VariantConfig | null): Request {
+function withoutInternalParams(request: Request): Request {
   const u = new URL(request.url);
-  const has = (v !== null && u.searchParams.has(v.param)) || u.searchParams.has(REDIRECT_MARK) || u.searchParams.has(PREVIEW_PARAM);
-  if (!has) return request;
-  if (v) u.searchParams.delete(v.param);
+  if (!u.searchParams.has(REDIRECT_MARK) && !u.searchParams.has(PREVIEW_PARAM)) return request;
   u.searchParams.delete(REDIRECT_MARK);
   u.searchParams.delete(PREVIEW_PARAM);
   return new Request(u.toString(), request);
-}
-
-/**
- * Busca a página alternativa direto na URL configurada. Não repassa cookies, Authorization nem nenhum header do
- * visitante. Vale só com 200 e HTML; qualquer outra coisa (ou erro) = indisponível e o visitante vê a completa.
- */
-async function fetchDecoy(url: string, d: Deps): Promise<Response | null> {
-  try {
-    const res = await (d.fetchUrl ?? ((u, init) => fetch(u, init)))(url, { method: 'GET', headers: { accept: 'text/html' }, redirect: 'follow' });
-    const html = (res.headers.get('content-type') ?? '').toLowerCase().includes('text/html');
-    return res.status === 200 && html ? res : null;
-  } catch {
-    return null;
-  }
-}
-
-/** A variante vale só se a origem respondeu 200 com HTML; qualquer outra coisa (ou erro) = indisponível. */
-async function fetchVariant(request: Request, v: VariantConfig, d: Deps): Promise<Response | null> {
-  try {
-    const res = await d.upstream(withVariant(withoutVariantParam(request, v), v));
-    const html = (res.headers.get('content-type') ?? '').toLowerCase().includes('text/html');
-    return res.status === 200 && html ? res : null;
-  } catch {
-    return null;
-  }
 }
 
 const noContent = (): Response => new Response(null, { status: 204 });
@@ -177,13 +139,6 @@ async function enforce(
   cfg: DesvioConfig,
   d: Deps,
 ): Promise<{ res: Response; action: EnforcedAction }> {
-  if (rec.policy.action === 'block') {
-    return {
-      res: new Response('Forbidden', { status: 403, headers: { 'cache-control': 'no-store' } }),
-      action: 'blocked',
-    };
-  }
-
   if (rec.policy.action === 'rate_limit' && rec.rateLimitApplied) {
     try {
       const minute = Math.floor(rec.ts / 60_000);
@@ -210,15 +165,15 @@ async function enforce(
     };
   }
 
-  if (rec.decision === 'REDUZIDA') {
-    // Página alternativa do domínio tem prioridade; sem ela, a variante por query (como antes).
-    const decoy = safePageFor(cfg, rec.host);
-    const page = decoy ? await fetchDecoy(decoy, d) : cfg.variant ? await fetchVariant(request, cfg.variant, d) : null;
-    if (page) return { res: noStoreHtml(page), action: 'reduced' };
-    // Sem página/variante utilizável: o visitante recebe a página completa e o log diz isso (REDUZIDA + served).
+  // REDUZIDA = página segura: 302 para a safe_url do domínio. Nunca busca nem re-serve a página; nunca 404 nem 403.
+  if (rec.decision === 'REDUZIDA' && rec.location) {
+    return {
+      res: new Response(null, { status: 302, headers: { location: rec.location, 'cache-control': 'no-store' } }),
+      action: 'reduced',
+    };
   }
 
-  return { res: noStoreHtml(await d.upstream(withoutVariantParam(request, cfg.variant))), action: 'served' };
+  return { res: noStoreHtml(await d.upstream(withoutInternalParams(request))), action: 'served' };
 }
 
 export function createHandler(d: Deps) {
@@ -232,7 +187,7 @@ export function createHandler(d: Deps) {
     // Sem config válida o edge é transparente: nunca redireciona às cegas.
     if (!cfg) return d.upstream(request);
     // Host de página segura: serve a página do host e NÃO decide nada (sem regra, alocação, score, política nem log de decisão).
-    if (isSafeHost(cfg, url.hostname)) return noStoreHtml(await d.upstream(withoutVariantParam(request, cfg.variant)));
+    if (isSafeHost(cfg, url.hostname)) return noStoreHtml(await d.upstream(withoutInternalParams(request)));
 
     const input = toInput(request, url, d);
     let rec: DecisionRecord;

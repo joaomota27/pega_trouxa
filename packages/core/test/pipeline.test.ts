@@ -54,12 +54,15 @@ describe('pipeline', () => {
     expect((await decide(req({ asn: 64999 }), c, l)).rule).toBe('client_asn');
   });
 
-  it('crawler de IA: política bloqueia, conteúdo continua COMPLETA', async () => {
-    const r = await decide(req({ headers: { 'user-agent': 'Mozilla/5.0 (compatible; GPTBot/1.1)' } }), cfg(), new MemoryLedger());
+  it('crawler de IA: política "block" manda para a página segura; sem ela, COMPLETA safe_unavailable', async () => {
+    const ua = { 'user-agent': 'Mozilla/5.0 (compatible; GPTBot/1.1)' };
+    const r = await decide(req({ headers: ua }), cfg(), new MemoryLedger());
     expect(r.policy.action).toBe('block');
     expect(r.policy.crawler).toBe('GPTBot');
     expect(r.decision).toBe('COMPLETA');
-    expect(r.reason).toBe('ai_policy');
+    expect(r.reason).toBe('safe_unavailable');
+    const s = await decide(req({ headers: ua }), cfg({ safePages: { 'clone.example': 'https://seguro.example/p' } }), new MemoryLedger());
+    expect(s).toMatchObject({ decision: 'REDUZIDA', reason: 'ai_policy', location: 'https://seguro.example/p' });
   });
 
   it('crawler de IA com política allow passa pelo fluxo normal', async () => {

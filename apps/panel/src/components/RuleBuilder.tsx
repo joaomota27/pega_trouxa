@@ -165,7 +165,7 @@ function ValueEditor({ row, set, domains, countries }: { row: CondRow; set: (r: 
 const ACTION_HINT: Record<ActionName, string> = {
   COMPLETA: 'O visitante vê a página inteira, sem redirecionar. Também isenta do limite de requisições.',
   ENCAMINHAR: 'Manda o visitante para a página de recuperação. Só funciona em tráfego de clone, e respeita a pausa e o teto por hora.',
-  REDUZIDA: 'Mostra a mesma página sem a parte comercial. Precisa da variante configurada em Domínios; sem ela, mostra a página completa.',
+  REDUZIDA: 'Redireciona o visitante para a página segura do site (cadastre-a em Meus sites e código). Sem página segura, mostra a página completa. Não vale para robôs de anúncios, que sempre veem a página completa.',
   REDIRECIONAR: 'Manda o visitante para o endereço que você escolher abaixo, já na primeira visita e também no seu próprio site. Não depende da página de recuperação, do “Quanto desviar” nem do máximo por hora. Os dados da campanha (utm, fbclid…) vão junto.',
 };
 

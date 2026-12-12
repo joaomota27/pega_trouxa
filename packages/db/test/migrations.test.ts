@@ -29,7 +29,7 @@ describe('migrations', () => {
 
   it('as nove aplicam em ordem, numeração contínua', () => {
     const files = readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort();
-    expect(files.map((f) => f.slice(0, 3))).toEqual(['001', '002', '003', '004', '005', '006', '007', '008', '009', '010', '011', '012', '013', '014', '015', '016']);
+    expect(files.map((f) => f.slice(0, 3))).toEqual(['001', '002', '003', '004', '005', '006', '007', '008', '009', '010', '011', '012', '013', '014', '015', '016', '017']);
     expect(files[0]).toBe('001_retention.sql');
   });
 
@@ -79,9 +79,9 @@ describe('índices pedidos', () => {
     // chegada: COMPLETA com rcid adotado e sem location é permitido
     await db.exec(decRow('ok1', { rcid: 'rc_chegada1' }));
     const sem = decRow('x5', { decision: 'ENCAMINHAR', rcid: 'rc_semdest1' }).replace("'https://meusite.com.br/lp'", 'null');
-    await expect(db.exec(sem)).rejects.toThrow(/location_iff_encaminhar/);
+    await expect(db.exec(sem)).rejects.toThrow(/location_by_decision/);
     const com = decRow('x6', { rcid: 'rc_comloc01' }).replace("'h', 'v1'", "'h', 'v1'").replace(", null, 'h'", ", 'https://x/', 'h'");
-    await expect(db.exec(com)).rejects.toThrow(/location_iff_encaminhar/);
+    await expect(db.exec(com)).rejects.toThrow(/location_by_decision/);
   });
 
   it('o mesmo rcid entra duas vezes em decision_log e o mesmo rc em beacon_log', async () => {

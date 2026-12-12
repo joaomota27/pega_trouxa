@@ -33,14 +33,14 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
       </PageHead>
 
       <Help>
-        <p>Aqui você vê o que o sistema decidiu em cada visita: mostrou a página completa, desviou o visitante ou mostrou a versão reduzida, e <b>por quê</b>. Use os filtros para achar um caso. Clique em <b>ver detalhes</b> para abrir a visita.</p>
+        <p>Aqui você vê o que o sistema decidiu em cada visita: mostrou a página completa, desviou o visitante ou mandou para a página segura, e <b>por quê</b>. Use os filtros para achar um caso. Clique em <b>ver detalhes</b> para abrir a visita.</p>
       </Help>
       <form method="get" className="card">
         <div className="row">
           <div className="field"><label htmlFor="decision">O que o sistema decidiu</label>
-            <select id="decision" name="decision" defaultValue={decision}><option value="">todas</option><option value="COMPLETA">Página completa</option><option value="ENCAMINHAR">Desviado</option><option value="REDUZIDA">Versão reduzida</option></select></div>
+            <select id="decision" name="decision" defaultValue={decision}><option value="">todas</option><option value="COMPLETA">Página completa</option><option value="ENCAMINHAR">Desviado</option><option value="REDUZIDA">Página segura</option></select></div>
           <div className="field"><label htmlFor="action">O que aconteceu com a visita</label>
-            <select id="action" name="action" defaultValue={action}><option value="">tudo</option><option value="served">página entregue</option><option value="redirected">desviada</option><option value="blocked">bloqueada</option><option value="rate_limited">freada</option><option value="reduced">versão reduzida entregue</option></select></div>
+            <select id="action" name="action" defaultValue={action}><option value="">tudo</option><option value="served">página entregue</option><option value="redirected">desviada</option><option value="blocked">bloqueada</option><option value="rate_limited">freada</option><option value="reduced">mandada para a página segura</option></select></div>
           <div className="field"><label htmlFor="host">Endereço do site</label><input id="host" name="host" type="text" defaultValue={one(sp['host'])} /></div>
           <div className="field"><label htmlFor="fp">Código do visitante</label><input id="fp" name="fp" type="text" defaultValue={one(sp['fp'])} /></div>
           <div className="field"><label htmlFor="reason">Código do motivo</label><input id="reason" name="reason" type="text" placeholder="ledger_error, rule…" defaultValue={one(sp['reason'])} /></div>

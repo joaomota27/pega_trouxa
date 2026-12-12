@@ -90,7 +90,7 @@ describe('construtor de regras: do clique ao que o servidor aceita', () => {
   it('a frase lê como português e mostra nomes, não códigos', () => {
     const rows = [row({ field: 'score', op: 'gte', value: '70' }), row({ field: 'origin', op: 'in', values: ['meta', 'tiktok'] })];
     const s = sentence(rows, 'all', 'REDUZIDA');
-    expect(s).toBe('Quando chance de ser robô (score 0 a 100) for pelo menos 70 E de onde veio o tráfego for um destes Meta (Facebook e Instagram) ou TikTok: mostrar a versão reduzida da página.');
+    expect(s).toBe('Quando chance de ser robô (score 0 a 100) for pelo menos 70 E de onde veio o tráfego for um destes Meta (Facebook e Instagram) ou TikTok: mandar para a página segura.');
     expect(sentence([row({ field: 'asn', op: 'eq', value: '32934' })], 'any', 'COMPLETA')).toContain('Meta (Facebook)');
     expect(Object.keys(ACTION_LABEL)).toEqual(['COMPLETA', 'ENCAMINHAR', 'REDUZIDA', 'REDIRECIONAR']);
   });

@@ -87,7 +87,7 @@ export default async function OverviewPage() {
         <Stat label="Chance média de robô" value={totals.avg_score.toFixed(1)} hint="de 0 (pessoa) a 100 (robô)" />
         <Stat label="Robôs de IA barrados" value={fmtInt(totals.blocked)} />
         <Stat label="Acessos freados" value={fmtInt(totals.rate_limited)} hint="quem parecia robô e passou do limite" />
-        <Stat label="Versão reduzida" value={fmtInt(totals.reduced)} hint="visitas que receberam a versão reduzida da página" />
+        <Stat label="Página segura" value={fmtInt(totals.reduced)} hint="visitas mandadas para a página segura" />
         <Stat label="Falhas da memória" value={ledger.total === 0 ? '—' : `${(ledger.rate * 100).toFixed(1)}%`} hint={`${fmtInt(ledger.errors)} falha(s) em ${fmtInt(ledger.total)} visitas (${ledger.windowMin} min)`} />
       </div>
 

@@ -5,7 +5,7 @@ import { sql } from '@/lib/db';
 import { env } from '@/lib/env';
 import { snippetFromSnapshot } from '@/lib/snippet-from-snapshot';
 import { requireUser } from '@/lib/session';
-import { addDomainAction, removeDomainAction, saveSafeUrlAction, saveRecoveryAction, saveSnippetAction, saveVariantAction, toggleDomainAction } from './actions';
+import { addDomainAction, removeDomainAction, saveSafeUrlAction, saveRecoveryAction, saveSnippetAction, toggleDomainAction } from './actions';
 
 export const metadata = { title: 'Meus sites e código' };
 export const dynamic = 'force-dynamic';
@@ -16,7 +16,6 @@ export default async function DomainsPage() {
   const q = sql();
   const [domains, settings, snapshot] = await Promise.all([listDomains(q), getSettings(q), activeSnapshot(q)]);
   const recoveryUrl = typeof settings['recoveryUrl'] === 'string' ? settings['recoveryUrl'] : '';
-  const variant = (settings['variant'] ?? null) as { param?: string; value?: string } | null;
   const pct = typeof (settings['allocation'] as { globalPct?: unknown } | undefined)?.globalPct === 'number' ? (settings['allocation'] as { globalPct: number }).globalPct : 0;
   const cur = typeof settings['snippetCurrentVersion'] === 'number' ? settings['snippetCurrentVersion'] : 3;
   const min = typeof settings['snippetMinVersion'] === 'number' ? settings['snippetMinVersion'] : 1;
@@ -52,7 +51,7 @@ export default async function DomainsPage() {
                         <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
                           {d.enabled && d.kind === 'own' && (
                             <>
-                              <a className="btn small" href={`https://${d.host}/?__v=2`} target="_blank" rel="noopener noreferrer" title="Abre o site como um espião veria: a versão reduzida">Ver como espião</a>
+                              <a className="btn small" href={`https://${d.host}/?__v=2`} target="_blank" rel="noopener noreferrer" title="Abre o site como uma ferramenta veria: redireciona para a página segura">Ver como espião</a>
                               <a className="btn small" href={`https://${d.host}/?__v=1`} target="_blank" rel="noopener noreferrer" title="Abre a página completa, ignorando as regras">Ver completa</a>
                             </>
                           )}
@@ -100,13 +99,17 @@ export default async function DomainsPage() {
 
       {domains.some((d) => d.kind === 'own') && (
         <div className="card">
-          <h2>Opcional: página segura (por site)</h2>
+          <h2>Página segura (por site)</h2>
           <p className="muted">
-            Quando uma regra pedir a versão reduzida de um site, o visitante recebe <b>esta página</b> no lugar da completa. Cole o endereço de uma página sua
-            que não mostre o preço, <b>hospedada num domínio do tipo “página segura”</b> (cadastre-o acima, no passo 1, escolhendo esse tipo; um domínio de página segura nunca é um site seu). Ela vale por site e tem prioridade sobre a versão por parâmetro (abaixo). O painel confere se a página abre e se é
-            <b> diferente</b> da completa: se for idêntica, não salva.
+            É para onde o visitante é <b>mandado</b> (redirecionamento) quando uma regra pedir a página segura, quando o sistema detectar uma ferramenta (nota de robô alta, já na primeira visita)
+            ou um robô de IA. Cole o endereço de uma página sua, <b>hospedada num domínio do tipo “página segura”</b> (cadastre-o acima, no passo 1, escolhendo esse tipo; um domínio de página segura nunca é um site seu).
+            Sem página segura cadastrada, quem cairia nela recebe a página completa. O painel confere se a página abre e se é <b>diferente</b> da completa: se for idêntica, não salva.
           </p>
-          <p className="hint"><b>Atenção:</b> quem abrir o endereço de um domínio de página segura vê só a página dele, sem nenhuma regra. Funciona bem em <b>página estática</b>. Imagens, CSS e links com endereço relativo (<code>/img/a.png</code>) são pedidos ao <b>seu site</b>, não ao endereço da página sem preço; se ela depende de arquivos próprios, use endereços completos (https://…) dentro dela.</p>
+          <p className="hint">
+            <b>Boas práticas:</b> use a mesma headline, o mesmo ângulo e a mesma primeira dobra do anúncio, sem o preço, e mantenha prova e botão de ação: a página segura não deve ser mais fraca que a de venda na primeira tela.
+            Robôs e revisores das plataformas de anúncio (Meta, Google, TikTok, Bing) <b>não</b> são mandados para ela: continuam vendo a página completa.
+            Quem abrir o endereço do domínio de página segura vê só a página dele, sem nenhuma regra.
+          </p>
           {domains.filter((d) => d.kind === 'own').map((d) => (
             <ActionForm key={d.id} action={saveSafeUrlAction}>
               <input type="hidden" name="host" value={d.host} />
@@ -121,22 +124,6 @@ export default async function DomainsPage() {
           ))}
         </div>
       )}
-
-      <div className="card">
-        <h2>Opcional: versão reduzida da página</h2>
-        <p className="muted">
-          Use só se o seu site souber mostrar uma versão mais simples da mesma página (sem a parte comercial). Quando uma <b>regra</b> pedir a versão reduzida, o sistema abre o seu site com{' '}
-          <code>?{variant?.param || 'dv'}={variant?.value || 'r'}</code> no final do endereço, e o seu site decide o que mostrar. Se o seu site não responder com uma página normal, o visitante vê a página completa.
-          Nunca vale na primeira visita, no seu próprio site, para robôs de anúncio nem para robôs de IA. Deixe os dois campos vazios para desligar.
-        </p>
-        <ActionForm action={saveVariantAction}>
-          <div className="row">
-            <div className="field"><label htmlFor="param">Nome (parte antes do =)</label><input id="param" name="param" type="text" defaultValue={variant?.param ?? ''} placeholder="dv" disabled={!admin} /></div>
-            <div className="field"><label htmlFor="value">Valor (parte depois do =)</label><input id="value" name="value" type="text" defaultValue={variant?.value ?? ''} placeholder="r" disabled={!admin} /></div>
-            {admin && <SubmitButton>Salvar</SubmitButton>}
-          </div>
-        </ActionForm>
-      </div>
 
       <div className="card">
         <h2>3. Código para colar na sua página</h2>

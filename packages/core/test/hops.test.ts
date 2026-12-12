@@ -18,7 +18,8 @@ async function follow(c: DesvioConfig, start: string, headers: Record<string, st
 
 const redir = (id: string, condition: unknown, target: string): Rule => ({ id, name: id, action: 'REDIRECIONAR', target, condition: parseCondition(condition) });
 const META = { field: 'origin', op: 'eq', value: 'meta' };
-const SPY = { 'user-agent': 'python-requests/2.31', accept: '*/*' }; // score alto
+const SPY = { 'user-agent': 'python-requests/2.31', accept: '*/*' }; // com MID: score 70 (chega nas regras; >= 85 iria à página segura)
+const MID = { weights: { hints_inconsistent: 0 } };
 const own = ['a.com', 'b.com'];
 
 describe('saltos de redirecionamento (anti-laço)', () => {
@@ -73,7 +74,7 @@ describe('saltos de redirecionamento (anti-laço)', () => {
   });
 
   it('espião (score alto) desce um salto para o decoy e para', async () => {
-    const c = cfg({ ownHosts: own, recoveryUrl: 'https://a.com/rec', rules: [redir('spy', { field: 'score', op: 'gte', value: 70 }, 'https://b.com/decoy')] });
+    const c = cfg({ ...MID, ownHosts: own, recoveryUrl: 'https://a.com/rec', rules: [redir('spy', { field: 'score', op: 'gte', value: 70 }, 'https://b.com/decoy')] });
     const { chain, looped } = await follow(c, 'https://a.com/oferta', SPY);
     expect(looped).toBe(false);
     expect(chain).toHaveLength(2);

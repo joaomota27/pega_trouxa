@@ -61,12 +61,6 @@ const originSeen = []; // URLs que a origem recebeu (para provar o que o edge pe
 const origin = http.createServer((req, res) => {
   originSeen.push(req.url);
   const u = new URL(req.url, 'http://o');
-  if (u.searchParams.get('dv') === 'r') {
-    // variante: /red-sem-variante simula origem que não implementa; o resto devolve a página reduzida
-    if (u.pathname === '/red-sem-variante') { res.writeHead(404, { 'content-type': 'text/html' }).end('nao tem'); return; }
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(`<html><body>VARIANTE ${u.pathname}</body></html>`);
-    return;
-  }
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=600', etag: '"abc"' });
   res.end(`<html><body>PAGINA ${req.url}</body></html>`);
 });
@@ -121,9 +115,13 @@ try {
     allocation: { paused: false, globalPct: 100, epoch: 1, hourlyCap: 1000, ttlSec: 86400 },
     aiPolicy: 'block', rateLimitAt: 70, rateLimitPerMin: 3, snippetMinVersion: 1, snippetCurrentVersion: 3,
     // regra ativa: COMPLETA em /sem-redirect (vence a alocação de 100%) e isenta o rate limit
-    variant: { param: 'dv', value: 'r' },
+    // página segura: seguro.example é host SAFE (nunca próprio); meusite e clone.example apontam para ela
+    safeHosts: ['seguro.example'],
+    safePages: { 'meusite.com.br': 'https://seguro.example/oferta', 'rec.example': 'https://seguro.example/oferta' }, // clone.example (cópia) usa a do site de recuperação
+    // com estes pesos python-requests marca 70 (rate limit, abaixo de SAFE_SCORE 85); 100 iria para a página segura
+    weights: { hints_inconsistent: 0, headers_minimal: 0, lang_missing: 0, hints_missing: 0 },
     rules: [{ id: 'e2e-sem-redirect', name: 'sem redirect', action: 'COMPLETA', condition: { field: 'path', op: 'contains', value: '/sem-redirect' } },
-            { id: 'e2e-reduzida', name: 'variante', action: 'REDUZIDA', condition: { field: 'path', op: 'contains', value: '/red' } },
+            { id: 'e2e-reduzida', name: 'segura', action: 'REDUZIDA', condition: { field: 'path', op: 'contains', value: '/red' } },
             { id: 'e2e-quebrada', name: 'campo de saída', action: 'ENCAMINHAR', condition: { field: 'decision', op: 'eq', value: 'COMPLETA' } }],
   };
   writeFileSync(join(dir, 'cfg.json'), JSON.stringify(cfg));
@@ -170,27 +168,26 @@ try {
   r = await call('GET', '/sem-redirect?rcid=rc_lx3k9z1a2b', browser('rec.example', '203.0.113.60'));
   check('chegada no host de recuperação com regra que casa o path: 200 (regra vale em own, COMPLETA)', r.status === 200, String(r.status));
 
-  // 2c) variante REDUZIDA: só no retorno, pedida à origem por query, com fallback honesto
+  // 2c) REDUZIDA = página segura: 302 para safe_url, sem buscar nem re-servir a página
+  const SEG = 'https://seguro.example/oferta';
   const red = [];
-  for (let i = 0; i < 3; i++) red.push((await call('GET', '/red?x=1', browser('clone.example', '192.0.3.70'))).body);
-  check('REDUZIDA: 1º hit completo, retornos recebem a variante da origem',
-    red[0].includes('PAGINA /red') && red[1].includes('VARIANTE /red') && red[2].includes('VARIANTE /red'), red.join(' | '));
-  check('a origem recebeu ?dv=r só nos retornos e a query do visitante seguiu', originSeen.filter((u) => u.startsWith('/red?') && u.includes('dv=r')).length === 2 && originSeen.some((u) => u.includes('x=1&dv=r') || u.includes('dv=r&x=1')), originSeen.join(' '));
-  const fk = await call('GET', '/outra?dv=r', browser('meusite.com.br', '192.0.3.71'));
-  check('visitante que forja ?dv=r no domínio próprio sem regra que case recebe a página completa', fk.body.includes('PAGINA') && !fk.body.includes('VARIANTE'), fk.body);
-  check('o parâmetro forjado não chega à origem (a origem recebe /outra sem dv)', originSeen.includes('/outra'), originSeen.join(' '));
+  for (let i = 0; i < 3; i++) red.push(await call('GET', '/red?x=1', browser('clone.example', '192.0.3.70')));
+  check('REDUZIDA: 1º hit de humano completo, retornos recebem 302 para a safe_url',
+    red[0].body.includes('PAGINA /red') && red[1].status === 302 && red[2].status === 302 && red[1].headers.location === SEG, JSON.stringify(red.map((x) => [x.status, x.headers.location])));
+  check('a origem só viu o 1º hit: o edge não pede nem re-serve a página segura', originSeen.filter((u) => u.startsWith('/red?')).length === 1, originSeen.join(' '));
+  const fk = await call('GET', '/outra?__v=1&dvr=1&a=1', browser('meusite.com.br', '192.0.3.71'));
+  check('__v e dvr não chegam à origem: a origem recebe /outra?a=1', fk.body.includes('PAGINA') && originSeen.includes('/outra?a=1'), originSeen.join(' '));
   const own1 = await call('GET', '/red?x=2', browser('meusite.com.br', '192.0.3.74'));
-  check('REDUZIDA vale no domínio próprio já no 1º hit (regra por path)', own1.body.includes('VARIANTE /red'), own1.body);
+  check('REDUZIDA vale no domínio próprio já no 1º hit: 302 para a página segura', own1.status === 302 && own1.headers.location === SEG, JSON.stringify([own1.status, own1.headers.location]));
   const crawler = [];
-  for (let i = 0; i < 3; i++) crawler.push((await call('GET', '/red', browser('clone.example', '192.0.3.72', { 'user-agent': 'facebookexternalhit/1.1' }))).body);
-  check('facebookexternalhit nunca recebe a variante (3 vezes)', crawler.every((b) => b.includes('PAGINA')), crawler.join(' | '));
-  const semVar = [];
-  for (let i = 0; i < 2; i++) semVar.push((await call('GET', '/red-sem-variante', browser('clone.example', '192.0.3.73'))).body);
-  check('origem sem variante (404): o retorno recebe a página completa', semVar[1].includes('PAGINA /red-sem-variante'), semVar.join(' | '));
+  for (let i = 0; i < 3; i++) crawler.push(await call('GET', '/red', browser('clone.example', '192.0.3.72', { 'user-agent': 'facebookexternalhit/1.1' })));
+  check('facebookexternalhit NUNCA vai para a página segura (3 vezes: sempre 200 com a página completa)', crawler.every((x) => x.status === 200 && x.body.includes('PAGINA')), crawler.map((x) => x.status).join());
+  const seguro = await call('GET', '/oferta', browser('seguro.example', '192.0.3.75'));
+  check('host safe serve a página do host e não decide nada (200, sem redirecionar)', seguro.status === 200 && seguro.body.includes('PAGINA /oferta'), JSON.stringify([seguro.status, seguro.body]));
 
-  // 3) crawler de IA: 403; plataforma de anúncio: sempre completa
+  // 3) crawler de IA: página segura (nunca 403); plataforma de anúncio: sempre completa
   r = await call('GET', '/', browser('meusite.com.br', '198.51.100.8', { 'user-agent': 'Mozilla/5.0 (compatible; GPTBot/1.1; +https://openai.com/gptbot)' }));
-  check('GPTBot: 403', r.status === 403, String(r.status));
+  check('GPTBot: 302 para a página segura, nunca 403', r.status === 302 && r.headers.location === SEG, JSON.stringify([r.status, r.headers.location]));
   const fb = [];
   for (let i = 0; i < 3; i++) fb.push((await call('GET', q, browser('clone.example', '203.0.113.30', { 'user-agent': 'facebookexternalhit/1.1' }))).status);
   check('facebookexternalhit no clone, 3 vezes: sempre 200', fb.every((s) => s === 200), fb.join());
@@ -229,11 +226,12 @@ try {
   const ruled = rows.filter((x) => x.kind === 'decision' && x.record.reason === 'rule' && x.record.obs.ruleId === 'e2e-sem-redirect');
   check('retornos de /sem-redirect registrados com reason=rule e obs.ruleId', ruled.length === 3 && ruled.every((x) => x.record.obs.ruleId === 'e2e-sem-redirect' && x.action === 'served'), JSON.stringify(ruled.map((x) => x.record.obs)));
   const reducedRows = rows.filter((x) => x.kind === 'decision' && x.record.decision === 'REDUZIDA');
-  check('log: REDUZIDA com ação reduced (variante) e served (origem sem variante), sem location nem rcid',
-    reducedRows.some((x) => x.action === 'reduced') && reducedRows.some((x) => x.action === 'served') && reducedRows.every((x) => x.record.location === null && x.record.rcid === null && x.record.obs.ruleId === 'e2e-reduzida'),
-    JSON.stringify(reducedRows.map((x) => [x.action, x.record.obs])));
-  const blocked = rows.find((x) => x.kind === 'decision' && x.action === 'blocked');
-  check('linha do GPTBot registrada como bloqueada', blocked?.status === 403 && blocked.record.policy.action === 'block', JSON.stringify(blocked?.record?.policy));
+  check('log: REDUZIDA com ação reduced e status 302, location = safe_url, sem rcid',
+    reducedRows.length >= 3 && reducedRows.every((x) => x.action === 'reduced' && x.status === 302 && x.record.location === 'https://seguro.example/oferta' && x.record.rcid === null),
+    JSON.stringify(reducedRows.map((x) => [x.action, x.status, x.record.location, x.record.rcid])));
+  const ia = rows.find((x) => x.kind === 'decision' && x.record.reason === 'ai_policy');
+  check('linha do GPTBot registrada como página segura (nunca 403), política block preservada', ia?.action === 'reduced' && ia.status === 302 && ia.record.policy.action === 'block', JSON.stringify([ia?.action, ia?.status, ia?.record?.policy]));
+  check('nenhuma linha de decisão para o host safe', !rows.some((x) => x.kind === 'decision' && x.record.host === 'seguro.example'), 'há decisão em seguro.example');
   const bc = rows.find((x) => x.kind === 'beacon' && x.ok);
   check('beacon aceito traz rc e host', bc?.beacon?.rc === 'rc_lx3k9z1a2b' && bc.beacon.host === 'clone.example', JSON.stringify(bc));
   }

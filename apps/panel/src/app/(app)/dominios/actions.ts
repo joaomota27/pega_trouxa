@@ -64,21 +64,6 @@ export async function saveRecoveryAction(_p: ActionState, fd: FormData): Promise
   }
 }
 
-export async function saveVariantAction(_p: ActionState, fd: FormData): Promise<ActionState> {
-  const user = await requireAdmin();
-  const param = str(fd, 'param');
-  const value = str(fd, 'value');
-  try {
-    // os dois vazios = sem variante (regra REDUZIDA vira página completa)
-    const variant = param === '' && value === '' ? null : { param, value };
-    const changed = await updateSettings(sql(), actorOf(user), { variant });
-    refresh();
-    return done(changed.length ? 'Salvo. Publique para valer.' : 'Nada mudou.');
-  } catch (e) {
-    return fail(messageOf(e));
-  }
-}
-
 export async function saveSnippetAction(_p: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireAdmin();
   try {

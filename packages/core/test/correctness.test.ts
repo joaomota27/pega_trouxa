@@ -368,16 +368,17 @@ describe('ordem e allowlist', () => {
     expect(inner.peek(spinKey('clone', NOW))).toBe(0);
   });
 
-  it('ASN da Meta + UA GPTBot => block (política vem antes da allowlist)', async () => {
+  it('ASN da Meta + UA GPTBot => política de IA vem antes da allowlist (página segura)', async () => {
     const { l, calls } = spy();
     const r = await decide(
       req({ asn: 32934, headers: { 'user-agent': 'Mozilla/5.0 (compatible; GPTBot/1.1)' } }),
-      cfg(),
+      cfg({ safePages: { 'clone.example': 'https://seguro.example/p' } }),
       l,
     );
     expect(r.policy.action).toBe('block');
     expect(r.reason).toBe('ai_policy');
-    expect(r.rule).toBe('ai_policy_block');
+    expect(r.decision).toBe('REDUZIDA');
+    expect(r.rule).toBe('ai_policy_safe');
     expect(calls).toEqual({ touch: 0, incr: 0 });
   });
 

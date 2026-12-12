@@ -11,7 +11,6 @@ const PATH_LABEL: Record<string, string> = {
   safeHosts: 'Domínios de página segura',
   recoveryUrl: 'Página de recuperação',
   rules: 'Regras ativas',
-  variant: 'Versão reduzida da página',
   aiPolicy: 'O que fazer com robôs de IA',
   rateLimitAt: 'Chance de robô para frear o acesso',
   rateLimitPerMin: 'Acessos por minuto para quem for freado',
@@ -60,7 +59,6 @@ export function pathLabel(path: string): string {
   if (path.startsWith('safePages.')) return `Página segura · ${path.slice('safePages.'.length)}`;
   if (path === 'safePages') return 'Páginas seguras';
   if (path.startsWith('weights.')) return `Peso do sinal: ${signalLabel(path.slice('weights.'.length))}`;
-  if (path.startsWith('variant.')) return `Versão reduzida · ${path.slice('variant.'.length) === 'param' ? 'parâmetro' : 'valor'}`;
   return path;
 }
 
@@ -81,7 +79,7 @@ export function valueText(path: string, v: unknown): string {
 export const DECISION_LABEL: Record<string, string> = {
   COMPLETA: 'Página completa',
   ENCAMINHAR: 'Desviado',
-  REDUZIDA: 'Versão reduzida',
+  REDUZIDA: 'Página segura',
 };
 
 /** O que o edge fez com a requisição. */
@@ -90,7 +88,7 @@ export const EDGE_ACTION_LABEL: Record<string, string> = {
   redirected: 'desviada',
   blocked: 'bloqueada',
   rate_limited: 'freada',
-  reduced: 'versão reduzida',
+  reduced: 'página segura',
 };
 
 /** Motivo da decisão em frase curta. Chave desconhecida volta como veio. */
@@ -104,11 +102,13 @@ const REASON_LABEL: Record<string, string> = {
   hourly_cap: 'Atingiu o máximo de desvios por hora',
   allowlist: 'Está na lista de isentos',
   ai_crawler: 'Robô de IA identificado',
-  ai_policy: 'Política de robôs de IA',
+  ai_policy: 'Robô de IA: mandado para a página segura',
   score_rate_limit: 'Parece robô: acesso freado',
   ledger_error: 'Falha na memória de visitantes (Upstash): página completa por segurança',
   no_destination: 'Sem página de recuperação configurada',
-  variant_unavailable: 'Sem versão reduzida: página completa',
+  variant_unavailable: 'Sem versão reduzida: página completa (registro antigo)',
+  safe_unavailable: 'Sem página segura cadastrada para este site: página completa',
+  safe_score: 'Parece ferramenta (nota alta): mandado para a página segura',
   preview: 'Visão de teste sua (?__v=): ignorou as regras',
   none: 'Nenhum motivo especial',
 };
