@@ -10,7 +10,7 @@ import { LedgerError, type Ledger, type LedgerErrorCode } from './ledger';
 import { deviceOf, normalize } from './normalize';
 import { firstMatchingRule } from './rule-eval';
 import { classifyOrigin, type TrafficOrigin } from './traffic-origin';
-import { buildRecoveryUrl } from './params';
+import { buildRecoveryUrl, buildRedirectUrl, REDIRECT_MARK } from './params';
 import { scorePhase1, type SignalName } from './score';
 import type { Decision, Origin, Reason, RequestInput } from './types';
 
@@ -64,6 +64,25 @@ function safeRecoveryLocation(go: string, search: string, rcid: string): string 
   } catch {
     return null;
   }
+}
+
+/**
+ * REDIRECIONAR: 302 para o destino da própria regra, com os parâmetros de campanha. Fica registrado como
+ * ENCAMINHAR (o log exige rcid e location nele; o rcid fica só no registro, não vai na URL).
+ * Não consome o teto por hora nem é parado pela pausa da alocação: é roteamento escolhido pelo operador.
+ * Destino inválido (só possível com config adulterada) abre para COMPLETA.
+ */
+function redirectDecision<T extends object>(
+  ctx: T,
+  hit: { id: string; target?: string },
+  search: string,
+  input: RequestInput,
+  obs: DecisionRecord['obs'],
+): DecisionRecord {
+  const loc = hit.target ? buildRedirectUrl(hit.target, search) : null;
+  const base = ctx as unknown as DecisionRecord;
+  if (loc === null) return { ...base, decision: 'COMPLETA', reason: 'no_destination', rule: `rule:${hit.id}:no_destination`, obs };
+  return { ...base, rcid: makeRcid(input.ts, input.requestId), location: loc, decision: 'ENCAMINHAR', reason: 'rule', rule: `rule:${hit.id}`, obs };
 }
 
 /**
@@ -159,15 +178,22 @@ export async function decide(
   const policy = evaluatePolicy(c, sc.score, cfg);
   const scored = { score: sc.score, scorePhase: sc.phase, signals: sc.signals, policy };
 
+  // Regras da requisição. Quem chega com a marca de redirecionamento já foi redirecionado por uma regra:
+  // as REDIRECIONAR não valem de novo (evita laço entre dois domínios seus).
+  const ruleRow = { country: input.country, asn: input.asn, host: input.host, path: base.path, score: sc.score, origin: base.trafficOrigin, device: deviceOf(c), library: classifyAdLibrary(input.headers['referer'], q < 0 ? '' : input.path.slice(q)) };
+  const rules = new URLSearchParams(base.search).has(REDIRECT_MARK) ? cfg.rules.filter((r) => r.action !== 'REDIRECIONAR') : cfg.rules;
+
   if (origin === 'own') {
     // Regras valem também no próprio site, e aqui TAMBÉM no 1º hit (sem ledger: é o espião quem
     // chega no original; o comprador do clone só é protegido pela regra de 1º hit na origem clone,
     // e o preview de plataforma já saiu pela allowlist/ASN antes de chegar aqui).
     // O próprio site nunca leva 429: rateLimitApplied é false em toda decisão own.
     const own = { ...base, ...scored, rateLimitApplied: false, bucket: null, effectivePct: null };
-    const hit = firstMatchingRule(cfg.rules, { country: input.country, asn: input.asn, host: input.host, path: base.path, score: sc.score, origin: base.trafficOrigin, device: deviceOf(c), library: classifyAdLibrary(input.headers['referer'], q < 0 ? '' : input.path.slice(q)) });
+    const hit = firstMatchingRule(rules, ruleRow);
     if (!hit) return { ...own, decision: 'COMPLETA', reason: 'own_host', rule: 'own_host', obs: noObs };
     const obs = { touch: null, capCount: null, ruleId: hit.id };
+    // REDIRECIONAR tem destino próprio (da regra): vale no próprio site, sem teto e sem pausa da alocação.
+    if (hit.action === 'REDIRECIONAR') return redirectDecision(own, hit, base.search, input, obs);
     // ENCAMINHAR não tem destino no próprio site e não toca o teto: vira COMPLETA.
     if (hit.action === 'ENCAMINHAR') return { ...own, decision: 'COMPLETA', reason: 'rule', rule: `rule:${hit.id}:own`, obs };
     if (hit.action === 'REDUZIDA') {
@@ -181,13 +207,14 @@ export async function decide(
   try {
     // touch ANTES das regras: sem ele não há como saber se é o 1º hit.
     const touch = await ledger.touch(fp, cfg.allocation.ttlSec);
-    const hit = touch === 'returning' ? firstMatchingRule(cfg.rules, { country: input.country, asn: input.asn, host: input.host, path: base.path, score: sc.score, origin: base.trafficOrigin, device: deviceOf(c), library: classifyAdLibrary(input.headers['referer'], q < 0 ? '' : input.path.slice(q)) }) : null;
+    const hit = touch === 'returning' ? firstMatchingRule(rules, ruleRow) : null;
     if (hit) {
       // Regra que casa isenta do rate limit, como a allowlist, mas o veredito fica como foi
       // (policy intacta) e `rateLimitApplied: false` diz ao edge para não aplicar o 429.
       // Bloqueio de IA já passou: nunca chega aqui.
       const ruled = { ...base, ...scored, rateLimitApplied: false, bucket: null, effectivePct: null };
       const obs = { touch, capCount: null as number | null, ruleId: hit.id };
+      if (hit.action === 'REDIRECIONAR') return redirectDecision(ruled, hit, base.search, input, obs);
       if (hit.action === 'ENCAMINHAR') {
         // Ordem de degradação: pausa → sem destino → teto por hora. Bucket é ignorado de propósito.
         if (cfg.allocation.paused) {

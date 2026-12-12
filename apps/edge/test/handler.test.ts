@@ -442,3 +442,39 @@ describe('edge: variante REDUZIDA', () => {
     }
   });
 });
+
+describe('regra REDIRECIONAR', () => {
+  const cfgRedir = (): DesvioConfig => ({
+    ...CFG,
+    rules: [{ id: 'meta', name: 'meta', action: 'REDIRECIONAR', target: 'https://oferta.example/p', condition: { field: 'origin', op: 'eq', value: 'meta' } }],
+  });
+  it('no próprio site, 1ª visita: 302 para o destino da regra, com utm e a marca anti-laço, sem rcid na URL', async () => {
+    const { call, rows } = setup({ cfg: cfgRedir() });
+    const r = await call('https://meusite.com.br/?fbclid=abc&utm_source=fb&x=1');
+    expect(r.status).toBe(302);
+    const loc = new URL(r.headers.get('location')!);
+    expect(loc.origin + loc.pathname).toBe('https://oferta.example/p');
+    expect(loc.searchParams.get('fbclid')).toBe('abc');
+    expect(loc.searchParams.get('utm_source')).toBe('fb');
+    expect(loc.searchParams.get('dvr')).toBe('1');
+    expect(loc.searchParams.has('rcid')).toBe(false);
+    expect(loc.searchParams.has('x')).toBe(false);
+    expect(rows.filter((x) => x.kind === 'decision').at(-1)).toMatchObject({ action: 'redirected', record: { decision: 'ENCAMINHAR', origin: 'own', reason: 'rule' } });
+  });
+  it('quem não casa a regra (sem Meta) segue normal; quem volta com a marca dvr não é redirecionado de novo', async () => {
+    const { call } = setup({ cfg: cfgRedir() });
+    expect((await call('https://meusite.com.br/')).status).toBe(200);
+    expect((await call('https://meusite.com.br/?fbclid=abc&dvr=1')).status).toBe(200);
+  });
+  it('crawler da Meta nunca é redirecionado, mesmo com fbclid', async () => {
+    const { call } = setup({ cfg: cfgRedir() });
+    const r = await call('https://meusite.com.br/?fbclid=abc', { 'user-agent': 'facebookexternalhit/1.1' });
+    expect(r.status).toBe(200);
+  });
+  it('não consome teto por hora nem para na pausa da alocação', async () => {
+    const c = cfgRedir();
+    c.allocation = { ...c.allocation, paused: true, hourlyCap: 0 };
+    const { call } = setup({ cfg: c });
+    for (let i = 0; i < 3; i++) expect((await call('https://meusite.com.br/?fbclid=abc')).status).toBe(302);
+  });
+});

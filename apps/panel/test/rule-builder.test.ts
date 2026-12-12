@@ -4,6 +4,14 @@ import { ACTION_LABEL, changeField, changeOp, emptyRow, opsFor, sentence, toForm
 
 const row = (over: Partial<CondRow>): CondRow => ({ ...emptyRow(), ...over });
 
+describe('REDIRECIONAR na frase', () => {
+  it('mostra o destino digitado, ou reticências enquanto vazio', () => {
+    const rows = [{ field: 'origin' as const, op: 'eq' as const, value: 'meta', values: [] }];
+    expect(sentence(rows, 'all', 'REDIRECIONAR', undefined, 'https://a.com/x')).toContain('redirecionar para https://a.com/x');
+    expect(sentence(rows, 'all', 'REDIRECIONAR')).toContain('redirecionar para …');
+  });
+});
+
 describe('construtor de regras: do clique ao que o servidor aceita', () => {
   it('uma condição simples vira field/op/value (sem JSON)', () => {
     const f = toFormFields([row({ field: 'country', op: 'eq', value: 'BR' })], 'all');
@@ -59,6 +67,6 @@ describe('construtor de regras: do clique ao que o servidor aceita', () => {
     const s = sentence(rows, 'all', 'REDUZIDA');
     expect(s).toBe('Quando chance de ser robô (score 0 a 100) for pelo menos 70 E de onde veio o tráfego for um destes Meta (Facebook e Instagram) ou TikTok: mostrar a versão reduzida da página.');
     expect(sentence([row({ field: 'asn', op: 'eq', value: '32934' })], 'any', 'COMPLETA')).toContain('Meta (Facebook)');
-    expect(Object.keys(ACTION_LABEL)).toEqual(['COMPLETA', 'ENCAMINHAR', 'REDUZIDA']);
+    expect(Object.keys(ACTION_LABEL)).toEqual(['COMPLETA', 'ENCAMINHAR', 'REDUZIDA', 'REDIRECIONAR']);
   });
 });

@@ -158,7 +158,9 @@ export interface Rule {
   id: string;
   name: string;
   condition: Condition;
-  action: 'COMPLETA' | 'ENCAMINHAR' | 'REDUZIDA';
+  action: 'COMPLETA' | 'ENCAMINHAR' | 'REDUZIDA' | 'REDIRECIONAR';
+  /** só em REDIRECIONAR: https para onde mandar a visita */
+  target?: string;
 }
 
 /** Primeira regra que casa, ou null. Não lança: condição já foi validada na carga. */

@@ -166,6 +166,7 @@ const ACTION_HINT: Record<ActionName, string> = {
   COMPLETA: 'O visitante vê a página inteira, sem redirecionar. Também isenta do limite de requisições.',
   ENCAMINHAR: 'Manda o visitante para a página de recuperação. Só funciona em tráfego de clone, e respeita a pausa e o teto por hora.',
   REDUZIDA: 'Mostra a mesma página sem a parte comercial. Precisa da variante configurada em Domínios; sem ela, mostra a página completa.',
+  REDIRECIONAR: 'Manda o visitante para o endereço que você escolher abaixo, já na primeira visita e também no seu próprio site. Não depende da página de recuperação, do “Quanto desviar” nem do máximo por hora. Os dados da campanha (utm, fbclid…) vão junto.',
 };
 
 export function RuleBuilder({ action, domains }: { action: (p: ActionState, fd: FormData) => Promise<ActionState>; domains: string[] }) {
@@ -173,6 +174,7 @@ export function RuleBuilder({ action, domains }: { action: (p: ActionState, fd: 
   const [rows, setRows] = useState<CondRow[]>([emptyRow()]);
   const [join, setJoin] = useState<Join>('all');
   const [act, setAct] = useState<ActionName>('ENCAMINHAR');
+  const [target, setTarget] = useState('');
 
   const out = useMemo(() => {
     try {
@@ -187,6 +189,7 @@ export function RuleBuilder({ action, domains }: { action: (p: ActionState, fd: 
     setRows([emptyRow()]);
     setJoin('all');
     setAct('ENCAMINHAR');
+    setTarget('');
   };
 
   return (
@@ -244,6 +247,13 @@ export function RuleBuilder({ action, domains }: { action: (p: ActionState, fd: 
         </select>
         <p className="hint">{ACTION_HINT[act]}</p>
       </div>
+      {act === 'REDIRECIONAR' && (
+        <div className="field" style={{ maxWidth: 520 }}>
+          <label htmlFor="target">Para onde mandar (endereço completo, começando com https://)</label>
+          <input id="target" name="target" type="text" required value={target} onChange={(e) => setTarget(e.target.value)} placeholder="https://oferta.meusite.com.br/pagina" />
+          <p className="hint">Precisa ser https. Se o destino também passa por este sistema, ele não é redirecionado de novo (o link leva uma marca que evita o laço).</p>
+        </div>
+      )}
 
       <input type="hidden" name="field" value={out.fields.field} />
       <input type="hidden" name="op" value={out.fields.op} />
@@ -252,7 +262,7 @@ export function RuleBuilder({ action, domains }: { action: (p: ActionState, fd: 
       <input type="hidden" name="action" value={act} />
 
       <div className="banner info" data-testid="rule-sentence" style={{ marginTop: 14 }}>
-        <span>{out.error ? <>Falta preencher: {out.error}.</> : sentence(rows, join, act, (field, v) => (field === 'country' ? countries.find((c) => c.code === v)?.name : undefined))}</span>
+        <span>{out.error ? <>Falta preencher: {out.error}.</> : sentence(rows, join, act, (field, v) => (field === 'country' ? countries.find((c) => c.code === v)?.name : undefined), target)}</span>
       </div>
       <SubmitButton>Criar rascunho</SubmitButton>
     </ActionForm>

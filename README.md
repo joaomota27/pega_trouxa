@@ -16,6 +16,12 @@ O resultado de conteúdo tem **três saídas**: `COMPLETA`, `ENCAMINHAR` e `REDU
 `COMPLETA` e `ENCAMINHAR`; `REDUZIDA` (a mesma página sem a camada comercial, headline e ângulo preservados) só sai de
 uma **regra** com essa ação. Ver "Fase 2" nos limites e no fim desta seção.
 
+**Ação de regra `REDIRECIONAR`** (roteamento escolhido pelo operador): a regra carrega o próprio destino (`target`, https). Sai como
+302 para esse destino com os parâmetros de campanha (sem `rcid`) e a marca `dvr=1`; quem chega com `dvr` não é redirecionado de novo
+(anti-laço). No log é uma decisão `ENCAMINHAR` (o banco exige rcid e location nela), com `reason: rule`. Vale também no próprio site e
+no 1º hit em origem own; em clone segue a regra de sempre (só no retorno). Não usa a página de recuperação, o teto por hora nem a
+pausa da alocação. Plataformas de anúncio e crawlers de IA saem antes das regras e nunca são redirecionados.
+
 ### Invariantes que o código garante (e os testes fixam)
 
 - **Plataformas de anúncio sempre recebem a página completa**: Facebook/Meta, Google (AdsBot,

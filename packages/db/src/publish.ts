@@ -27,13 +27,13 @@ export async function buildConfig(q: Sql): Promise<DesvioConfig> {
   const [domains, settings, active] = await Promise.all([
     q.query<{ host: string }>('select host from domains where enabled order by host'),
     getSettings(q),
-    q.query<{ id: string; name: string; condition: unknown; action: string }>(
-      `select id, name, condition, action from rules where status = 'active' order by position`,
+    q.query<{ id: string; name: string; condition: unknown; action: string; target: string | null }>(
+      `select id, name, condition, action, target from rules where status = 'active' order by position`,
     ),
   ]);
   const issues: string[] = [];
   const cfg = parseConfig(
-    { ...settings, version: 'pending', ownHosts: domains.map((d) => d.host), rules: active },
+    { ...settings, version: 'pending', ownHosts: domains.map((d) => d.host), rules: active.map(({ target, ...r }) => (target === null ? r : { ...r, target })) },
     (m) => issues.push(m),
   );
   // No painel o rigor é total: regra ativa inválida bloqueia a publicação (no edge só ela é descartada).

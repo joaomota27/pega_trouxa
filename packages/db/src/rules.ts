@@ -1,4 +1,4 @@
-import { classifyAdLibrary, classifyOrigin, deviceFromHeaders, evalCondition, parseCondition } from '@desvio/core';
+import { buildRedirectUrl, classifyAdLibrary, classifyOrigin, deviceFromHeaders, evalCondition, parseCondition } from '@desvio/core';
 import { recordAudit, type Actor } from './audit';
 import { json, type Sql } from './sql';
 
@@ -7,7 +7,9 @@ export interface RuleRow {
   position: number;
   name: string;
   condition: unknown;
-  action: 'COMPLETA' | 'ENCAMINHAR' | 'REDUZIDA';
+  action: 'COMPLETA' | 'ENCAMINHAR' | 'REDUZIDA' | 'REDIRECIONAR';
+  /** só em REDIRECIONAR */
+  target: string | null;
   status: 'draft' | 'dry_run' | 'active';
   dry_run_at: Date | null;
   dry_run_matched: number | null;
@@ -15,7 +17,7 @@ export interface RuleRow {
 
 export class RuleError extends Error {
   constructor(
-    readonly code: 'dry_run_required' | 'not_found' | 'bad_order',
+    readonly code: 'dry_run_required' | 'not_found' | 'bad_order' | 'bad_target',
     message: string,
   ) {
     super(message);
@@ -23,22 +25,31 @@ export class RuleError extends Error {
   }
 }
 
+/** REDIRECIONAR exige https válido; as outras ações não levam destino. */
+export function cleanTarget(action: RuleRow['action'], target: string | null | undefined): string | null {
+  if (action !== 'REDIRECIONAR') return null;
+  const t = (target ?? '').trim();
+  if (buildRedirectUrl(t, '') === null) throw new RuleError('bad_target', 'informe o endereço de destino começando com https://');
+  return t;
+}
+
 export const listRules = (q: Sql): Promise<RuleRow[]> => q.query<RuleRow>('select * from rules order by position');
 
 export async function createRule(
   q: Sql,
   actor: Actor,
-  r: { name: string; condition: unknown; action: RuleRow['action'] },
+  r: { name: string; condition: unknown; action: RuleRow['action']; target?: string | null },
 ): Promise<RuleRow> {
   const condition = parseCondition(r.condition);
+  const target = cleanTarget(r.action, r.target);
   return q.tx(async (t) => {
     const [row] = await t.query<RuleRow>(
-      `insert into rules (position, name, condition, action)
-       values ((select coalesce(max(position), 0) + 1 from rules), $1, $2::jsonb, $3) returning *`,
-      [r.name, json(condition), r.action],
+      `insert into rules (position, name, condition, action, target)
+       values ((select coalesce(max(position), 0) + 1 from rules), $1, $2::jsonb, $3, $4) returning *`,
+      [r.name, json(condition), r.action, target],
     );
     if (!row) throw new Error('insert sem retorno');
-    await recordAudit(t, { actor, entity: 'rule', entityId: row.id, action: 'create', before: null, after: { name: r.name, condition, action: r.action, status: 'draft' } });
+    await recordAudit(t, { actor, entity: 'rule', entityId: row.id, action: 'create', before: null, after: { name: r.name, condition, action: r.action, ...(target ? { target } : {}), status: 'draft' } });
     return row;
   });
 }
@@ -70,18 +81,20 @@ export async function updateRule(
   q: Sql,
   actor: Actor,
   id: string,
-  patch: { name?: string; condition?: unknown; action?: RuleRow['action'] },
+  patch: { name?: string; condition?: unknown; action?: RuleRow['action']; target?: string | null },
 ): Promise<void> {
   const validated = patch.condition === undefined ? undefined : parseCondition(patch.condition);
   return q.tx(async (t) => {
     const [cur] = await t.query<RuleRow>('select * from rules where id = $1', [id]);
     if (!cur) throw new RuleError('not_found', id);
-    const next = { name: patch.name ?? cur.name, condition: validated ?? cur.condition, action: patch.action ?? cur.action };
+    const action = patch.action ?? cur.action;
+    const target = cleanTarget(action, patch.target === undefined ? cur.target : patch.target);
+    const next = { name: patch.name ?? cur.name, condition: validated ?? cur.condition, action, target };
     await t.query(
-      `update rules set name = $2, condition = $3::jsonb, action = $4, status = 'draft', dry_run_at = null, dry_run_matched = null, updated_at = now() where id = $1`,
-      [id, next.name, json(next.condition), next.action],
+      `update rules set name = $2, condition = $3::jsonb, action = $4, target = $5, status = 'draft', dry_run_at = null, dry_run_matched = null, updated_at = now() where id = $1`,
+      [id, next.name, json(next.condition), next.action, next.target],
     );
-    await recordAudit(t, { actor, entity: 'rule', entityId: id, action: 'update', before: { name: cur.name, condition: cur.condition, action: cur.action, status: cur.status }, after: { ...next, status: 'draft' } });
+    await recordAudit(t, { actor, entity: 'rule', entityId: id, action: 'update', before: { name: cur.name, condition: cur.condition, action: cur.action, target: cur.target, status: cur.status }, after: { ...next, status: 'draft' } });
   });
 }
 

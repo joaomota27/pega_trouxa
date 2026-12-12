@@ -174,6 +174,19 @@ describe('dry-run real', () => {
     expect(await dryRunRule(q, ACTOR, r.id)).toEqual({ matched: 1, total: 3, windowHours: 24 });
   });
 
+  it('REDIRECIONAR: guarda o destino, publica no snapshot e recusa destino ruim', async () => {
+    const cond = { field: 'origin', op: 'eq', value: 'meta' };
+    await expect(createRule(q, ACTOR, { name: 'sem', condition: cond, action: 'REDIRECIONAR' })).rejects.toMatchObject({ code: 'bad_target' });
+    await expect(createRule(q, ACTOR, { name: 'http', condition: cond, action: 'REDIRECIONAR', target: 'http://x.com' })).rejects.toMatchObject({ code: 'bad_target' });
+    const r = await createRule(q, ACTOR, { name: 'meta', condition: cond, action: 'REDIRECIONAR', target: 'https://dest.example/p' });
+    expect(r.target).toBe('https://dest.example/p');
+    // destino em ação que não é REDIRECIONAR é ignorado (nunca fica gravado)
+    const c = await createRule(q, ACTOR, { name: 'c', condition: cond, action: 'COMPLETA', target: 'https://lixo.example' });
+    expect(c.target).toBeNull();
+    // o banco recusa a combinação inválida mesmo sem passar pelo código
+    await expect(q.query(`update rules set target = null where id = $1`, [r.id])).rejects.toThrow();
+  });
+
   it('condição inválida nem entra no banco', async () => {
     await expect(createRule(q, ACTOR, { name: 'x', condition: { field: 'ip', op: 'eq', value: 1 }, action: 'COMPLETA' })).rejects.toThrow();
     expect(await listRules(q)).toHaveLength(0);

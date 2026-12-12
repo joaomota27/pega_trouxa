@@ -2,6 +2,7 @@ import type { AllocationConfig } from './allocation';
 import { invalidIpEntry, type AllowConfig } from './allowlist';
 import type { PolicyConfig } from './ai-policy';
 import { isOwnHost } from './clone';
+import { buildRedirectUrl } from './params';
 import { parseCondition, type Rule } from './rule-eval';
 import { TRAFFIC_ORIGINS, type TrafficOrigin } from './traffic-origin';
 import { DEFAULT_WEIGHTS, type SignalName, type Weights } from './score';
@@ -113,12 +114,18 @@ function parseRules(raw: unknown, onIssue: (m: string) => void): Rule[] {
       onIssue(`${label}: id/name inválidos; regra ignorada`);
       continue;
     }
-    if (o['action'] !== 'COMPLETA' && o['action'] !== 'ENCAMINHAR' && o['action'] !== 'REDUZIDA') {
+    if (o['action'] !== 'COMPLETA' && o['action'] !== 'ENCAMINHAR' && o['action'] !== 'REDUZIDA' && o['action'] !== 'REDIRECIONAR') {
       onIssue(`${label}: action inválida; regra ignorada`);
       continue;
     }
+    if (o['action'] === 'REDIRECIONAR' && (typeof o['target'] !== 'string' || buildRedirectUrl(o['target'], '') === null)) {
+      onIssue(`${label}: REDIRECIONAR exige target https válido; regra ignorada`);
+      continue;
+    }
     try {
-      out.push({ id: o['id'], name: o['name'], action: o['action'], condition: parseCondition(o['condition']) });
+      const rule: Rule = { id: o['id'], name: o['name'], action: o['action'], condition: parseCondition(o['condition']) };
+      if (o['action'] === 'REDIRECIONAR') rule.target = o['target'] as string;
+      out.push(rule);
     } catch (e) {
       onIssue(`${label}: ${e instanceof Error ? e.message : String(e)}; regra ignorada`);
     }

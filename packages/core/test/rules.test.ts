@@ -287,6 +287,46 @@ describe('biblioteca de anúncios (library)', () => {
   });
 });
 
+describe('ação REDIRECIONAR', () => {
+  const META = { field: 'origin', op: 'eq', value: 'meta' };
+  const R = (target = 'https://dest.example/x') => ({ ...rule('red', META, 'REDIRECIONAR'), target });
+  it('own, 1º hit: ENCAMINHAR com location do destino e rcid só no registro', async () => {
+    const r = await decide(req({ host: 'meusite.com.br', path: '/?fbclid=1&utm_campaign=a' }), cfg({ rules: [R()] }), new MemoryLedger());
+    expect(r).toMatchObject({ decision: 'ENCAMINHAR', reason: 'rule', rule: 'rule:red', origin: 'own' });
+    expect(r.rcid).toMatch(/^rc_/);
+    const u = new URL(r.location!);
+    expect(u.origin + u.pathname).toBe('https://dest.example/x');
+    expect([u.searchParams.get('fbclid'), u.searchParams.get('utm_campaign'), u.searchParams.get('dvr')]).toEqual(['1', 'a', '1']);
+    expect(u.searchParams.has('rcid')).toBe(false);
+  });
+  it('clone: segue a regra do 1º hit (só no retorno)', async () => {
+    const c = cfg({ rules: [R()] });
+    const l = new MemoryLedger();
+    const first = await decide(req({ path: '/?fbclid=1' }), c, l);
+    expect(first.decision).toBe('COMPLETA');
+    const again = await decide(req({ requestId: 'r2', path: '/?fbclid=1' }), c, l);
+    expect(again).toMatchObject({ decision: 'ENCAMINHAR', reason: 'rule' });
+  });
+  it('anti-laço: com dvr na URL a regra REDIRECIONAR não vale; outras regras valem', async () => {
+    const r = await decide(req({ host: 'meusite.com.br', path: '/?fbclid=1&dvr=1' }), cfg({ rules: [R()] }), new MemoryLedger());
+    expect(r).toMatchObject({ decision: 'COMPLETA', reason: 'own_host' });
+  });
+  it('ignora pausa e teto 0 da alocação', async () => {
+    const c = cfg({ rules: [R()], allocation: { paused: true, globalPct: 0, epoch: 1, hourlyCap: 0, ttlSec: 86400 } });
+    const r = await decide(req({ host: 'meusite.com.br', path: '/?fbclid=1' }), c, new MemoryLedger());
+    expect(r.decision).toBe('ENCAMINHAR');
+  });
+  it('config: REDIRECIONAR sem target https é descartada com aviso; target vem junto no snapshot', () => {
+    const issues: string[] = [];
+    const base = { version: 'v', ownHosts: ['a.com'], recoveryUrl: 'https://a.com/r' };
+    const bad = parseConfig({ ...base, rules: [{ id: 'x', name: 'x', action: 'REDIRECIONAR', condition: META }, { id: 'y', name: 'y', action: 'REDIRECIONAR', target: 'http://x.com', condition: META }] }, (m) => issues.push(m));
+    expect(bad?.rules).toEqual([]);
+    expect(issues).toHaveLength(2);
+    const ok = parseConfig({ ...base, rules: [{ id: 'z', name: 'z', action: 'REDIRECIONAR', target: 'https://x.com/p', condition: META }] }, () => undefined);
+    expect(ok?.rules[0]).toMatchObject({ action: 'REDIRECIONAR', target: 'https://x.com/p' });
+  });
+});
+
 describe('regras: campos só de entrada', () => {
   it('lista fechada, sem campos de saída nem origin', () => {
     expect([...RULE_FIELDS]).toEqual(['country', 'asn', 'host', 'path', 'score', 'origin', 'device', 'library']);
