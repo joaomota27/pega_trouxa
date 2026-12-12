@@ -57,7 +57,7 @@ describe('buildConfig', () => {
     const b = await decide(reqInput({ requestId: 'b', path: '/lp?utm_source=fb' }), cfg, l);
     expect(a.reason).toBe('first_hit');
     expect(b.decision).toBe('ENCAMINHAR');
-    expect(b.location).toBe(`https://meusite.com.br/lp?utm_source=fb&rcid=${makeRcid(b.ts, 'b')}`);
+    expect(b.location).toBe(`https://meusite.com.br/lp?utm_source=fb&dvr=1&rcid=${makeRcid(b.ts, 'b')}`);
     const own = await decide(reqInput({ host: 'www.meusite.com.br' }), cfg, l);
     expect(own.reason).toBe('own_host');
   });

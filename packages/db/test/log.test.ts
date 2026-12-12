@@ -55,7 +55,7 @@ describe('ingest de decisões', () => {
     );
     expect(out[0]).toMatchObject({ request_id: 'a', rcid: null, location: null, decision: 'COMPLETA' });
     expect(out[1]).toMatchObject({ request_id: 'b', rcid: makeRcid(T0 + 1000, 'b'), decision: 'ENCAMINHAR' });
-    expect(out[1]?.location).toBe(`https://meusite.com.br/lp?utm_source=fb&utm_campaign=c1&fbclid=F&rcid=${makeRcid(T0 + 1000, 'b')}`);
+    expect(out[1]?.location).toBe(`https://meusite.com.br/lp?utm_source=fb&utm_campaign=c1&fbclid=F&dvr=1&rcid=${makeRcid(T0 + 1000, 'b')}`);
     const attr = await q.query<{ a: Record<string, string> }>(`select attribution as a from decision_log where request_id = 'b'`);
     expect(attr[0]?.a).toEqual({ utm_source: 'fb', utm_campaign: 'c1', fbclid: 'F' });
   });

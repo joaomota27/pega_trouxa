@@ -17,8 +17,9 @@ O resultado de conteúdo tem **três saídas**: `COMPLETA`, `ENCAMINHAR` e `REDU
 uma **regra** com essa ação. Ver "Fase 2" nos limites e no fim desta seção.
 
 **Ação de regra `REDIRECIONAR`** (roteamento escolhido pelo operador): a regra carrega o próprio destino (`target`, https). Sai como
-302 para esse destino com os parâmetros de campanha (sem `rcid`) e a marca `dvr=1`; quem chega com `dvr` não é redirecionado de novo
-(anti-laço). No log é uma decisão `ENCAMINHAR` (o banco exige rcid e location nela), com `reason: rule`. Vale também no próprio site e
+302 para esse destino com os parâmetros de campanha (sem `rcid`) e o contador de saltos `dvr=n`. A recuperação (`ENCAMINHAR`) também
+soma 1 (`dvr` vai antes do `rcid`, que segue sendo o último parâmetro). Com `dvr >= 2` nenhuma regra `REDIRECIONAR` vale mais (anti-laço),
+e destino igual à própria página não redireciona (`rule:<id>:same_page`). O edge tira o `dvr` da requisição antes de falar com a origem. No log é uma decisão `ENCAMINHAR` (o banco exige rcid e location nela), com `reason: rule`. Vale também no próprio site e
 no 1º hit em origem own; em clone segue a regra de sempre (só no retorno). Não usa a página de recuperação, o teto por hora nem a
 pausa da alocação. Plataformas de anúncio e crawlers de IA saem antes das regras e nunca são redirecionados.
 

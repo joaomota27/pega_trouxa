@@ -238,8 +238,8 @@ describe('snippet: redirect', () => {
     expect(u.searchParams.get('rcid')).toMatch(/^rc_[0-9a-z]+$/);
     expect(u.searchParams.get('rcid')).not.toBe('forjado');
     expect(r.replaced[0]).not.toMatch(/email|evil|script|dup/);
-    // mesma saída do params.ts, dado o mesmo rcid
-    expect(r.replaced[0]).toBe(buildRecoveryUrl(OPTS.go, dirty, u.searchParams.get('rcid')!));
+    // mesma saída do params.ts, dado o mesmo rcid. O core soma o contador de saltos (dvr) no 302; o snippet não o carrega.
+    expect(r.replaced[0]).toBe(buildRecoveryUrl(OPTS.go, dirty, u.searchParams.get('rcid')!).replace('&dvr=1', ''));
   });
 
   it('6. sem parâmetros de campanha: só rcid', () => {

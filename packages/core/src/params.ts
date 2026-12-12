@@ -24,12 +24,23 @@ export function buildRecoveryUrl(
     const v = src.get(k);
     if (v !== null && !url.searchParams.has(k)) url.searchParams.set(k, v);
   }
+  // a recuperação também é um salto: quem chega nela já carrega a contagem. rcid continua sendo o ÚLTIMO parâmetro.
+  url.searchParams.set(REDIRECT_MARK, String(hopsOf(src) + 1));
   url.searchParams.set('rcid', rcid);
   return url.toString();
 }
 
-/** Marca que a requisição JÁ foi redirecionada por uma regra REDIRECIONAR: quem chega com ela não é redirecionado de novo (anti-laço). */
+/** Contador de saltos: `dvr=n` = quantos redirecionamentos do sistema esta visita já fez. Anti-laço. */
 export const REDIRECT_MARK = 'dvr';
+/** Com este número de saltos feitos, nenhuma regra REDIRECIONAR vale mais. */
+export const MAX_HOPS = 2;
+
+/** Saltos já feitos, lidos da query. Ausente, vazio ou não numérico = 0 (nunca lança). Negativo = 0. */
+export function hopsOf(search: string | URLSearchParams): number {
+  const src = typeof search === 'string' ? new URLSearchParams(search.startsWith('?') ? search.slice(1) : search) : search;
+  const n = Number.parseInt(src.get(REDIRECT_MARK) ?? '', 10);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 99) : 0;
+}
 
 /**
  * Destino de uma regra REDIRECIONAR: o endereço da regra + parâmetros de campanha da requisição (os mesmos
@@ -52,6 +63,6 @@ export function buildRedirectUrl(target: string, incoming: string | URLSearchPar
     const v = src.get(k);
     if (v !== null && !url.searchParams.has(k)) url.searchParams.set(k, v);
   }
-  url.searchParams.set(REDIRECT_MARK, '1');
+  url.searchParams.set(REDIRECT_MARK, String(hopsOf(src) + 1));
   return url.toString();
 }

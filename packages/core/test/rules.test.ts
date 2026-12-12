@@ -307,8 +307,8 @@ describe('ação REDIRECIONAR', () => {
     const again = await decide(req({ requestId: 'r2', path: '/?fbclid=1' }), c, l);
     expect(again).toMatchObject({ decision: 'ENCAMINHAR', reason: 'rule' });
   });
-  it('anti-laço: com dvr na URL a regra REDIRECIONAR não vale; outras regras valem', async () => {
-    const r = await decide(req({ host: 'meusite.com.br', path: '/?fbclid=1&dvr=1' }), cfg({ rules: [R()] }), new MemoryLedger());
+  it('anti-laço: com dvr=2 (dois saltos feitos) a regra REDIRECIONAR não vale; outras regras valem', async () => {
+    const r = await decide(req({ host: 'meusite.com.br', path: '/?fbclid=1&dvr=2' }), cfg({ rules: [R()] }), new MemoryLedger());
     expect(r).toMatchObject({ decision: 'COMPLETA', reason: 'own_host' });
   });
   it('ignora pausa e teto 0 da alocação', async () => {

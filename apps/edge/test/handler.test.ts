@@ -461,10 +461,21 @@ describe('regra REDIRECIONAR', () => {
     expect(loc.searchParams.has('x')).toBe(false);
     expect(rows.filter((x) => x.kind === 'decision').at(-1)).toMatchObject({ action: 'redirected', record: { decision: 'ENCAMINHAR', origin: 'own', reason: 'rule' } });
   });
-  it('quem não casa a regra (sem Meta) segue normal; quem volta com a marca dvr não é redirecionado de novo', async () => {
+  it('quem não casa a regra (sem Meta) segue normal; quem já fez 2 saltos (dvr=2) não é redirecionado de novo', async () => {
     const { call } = setup({ cfg: cfgRedir() });
     expect((await call('https://meusite.com.br/')).status).toBe(200);
-    expect((await call('https://meusite.com.br/?fbclid=abc&dvr=1')).status).toBe(200);
+    expect((await call('https://meusite.com.br/?fbclid=abc&dvr=2')).status).toBe(200);
+  });
+  it('dvr nunca chega na origem (COMPLETA e fallback), com ou sem variante configurada', async () => {
+    const { call, upstreamCalls } = setup({ cfg: cfgRedir() });
+    await call('https://meusite.com.br/?x=1&dvr=2');
+    await call('https://meusite.com.br/?dvr=1');
+    expect(upstreamCalls.length).toBeGreaterThan(0);
+    expect(upstreamCalls.every((u) => !u.includes('dvr'))).toBe(true);
+    const v = { ...cfgRedir(), variant: { param: 'dv', value: 'r' } };
+    const w = setup({ cfg: v });
+    await w.call('https://meusite.com.br/?dvr=2&dv=r');
+    expect(w.upstreamCalls.every((u) => !u.includes('dvr') && !u.includes('dv=r'))).toBe(true);
   });
   it('crawler da Meta nunca é redirecionado, mesmo com fbclid', async () => {
     const { call } = setup({ cfg: cfgRedir() });

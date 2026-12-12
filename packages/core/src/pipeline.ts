@@ -10,7 +10,7 @@ import { LedgerError, type Ledger, type LedgerErrorCode } from './ledger';
 import { deviceOf, normalize } from './normalize';
 import { firstMatchingRule } from './rule-eval';
 import { classifyOrigin, type TrafficOrigin } from './traffic-origin';
-import { buildRecoveryUrl, buildRedirectUrl, REDIRECT_MARK } from './params';
+import { buildRecoveryUrl, buildRedirectUrl, hopsOf, MAX_HOPS } from './params';
 import { scorePhase1, type SignalName } from './score';
 import type { Decision, Origin, Reason, RequestInput } from './types';
 
@@ -66,6 +66,17 @@ function safeRecoveryLocation(go: string, search: string, rcid: string): string 
   }
 }
 
+function sameHostAndPath(loc: string, host: string, path: string): boolean {
+  try {
+    const a = new URL(loc);
+    const b = new URL(`https://${host}${path.startsWith('/') ? '' : '/'}${path}`);
+    const norm = (h: string) => h.toLowerCase().replace(/^www\./, '');
+    return norm(a.hostname) === norm(b.hostname) && a.pathname.replace(/\/+$/, '') === b.pathname.replace(/\/+$/, '');
+  } catch {
+    return false;
+  }
+}
+
 /**
  * REDIRECIONAR: 302 para o destino da própria regra, com os parâmetros de campanha. Fica registrado como
  * ENCAMINHAR (o log exige rcid e location nele; o rcid fica só no registro, não vai na URL).
@@ -81,6 +92,10 @@ function redirectDecision<T extends object>(
 ): DecisionRecord {
   const loc = hit.target ? buildRedirectUrl(hit.target, search) : null;
   const base = ctx as unknown as DecisionRecord;
+  // Destino = a própria página que está sendo acessada: redirecionar seria um salto inútil (e um laço de 1 passo).
+  if (loc !== null && sameHostAndPath(loc, input.host, input.path)) {
+    return { ...base, decision: 'COMPLETA', reason: 'rule', rule: `rule:${hit.id}:same_page`, obs };
+  }
   if (loc === null) return { ...base, decision: 'COMPLETA', reason: 'no_destination', rule: `rule:${hit.id}:no_destination`, obs };
   return { ...base, rcid: makeRcid(input.ts, input.requestId), location: loc, decision: 'ENCAMINHAR', reason: 'rule', rule: `rule:${hit.id}`, obs };
 }
@@ -178,10 +193,10 @@ export async function decide(
   const policy = evaluatePolicy(c, sc.score, cfg);
   const scored = { score: sc.score, scorePhase: sc.phase, signals: sc.signals, policy };
 
-  // Regras da requisição. Quem chega com a marca de redirecionamento já foi redirecionado por uma regra:
-  // as REDIRECIONAR não valem de novo (evita laço entre dois domínios seus).
+  // Regras da requisição. `dvr` conta os saltos do sistema (recuperação e REDIRECIONAR): com MAX_HOPS feitos,
+  // as REDIRECIONAR não valem mais (evita laço entre domínios seus).
   const ruleRow = { country: input.country, asn: input.asn, host: input.host, path: base.path, score: sc.score, origin: base.trafficOrigin, device: deviceOf(c), library: classifyAdLibrary(input.headers['referer'], q < 0 ? '' : input.path.slice(q)) };
-  const rules = new URLSearchParams(base.search).has(REDIRECT_MARK) ? cfg.rules.filter((r) => r.action !== 'REDIRECIONAR') : cfg.rules;
+  const rules = hopsOf(base.search) >= MAX_HOPS ? cfg.rules.filter((r) => r.action !== 'REDIRECIONAR') : cfg.rules;
 
   if (origin === 'own') {
     // Regras valem também no próprio site, e aqui TAMBÉM no 1º hit (sem ledger: é o espião quem

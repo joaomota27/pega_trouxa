@@ -167,7 +167,7 @@ describe('4. record guarda host, path, search e location', () => {
     const r = await decide(req({ requestId: 'abc', path: '/lp' + QS }), cfg(), l);
     expect(r.decision).toBe('ENCAMINHAR');
     expect(r.location).toBe(
-      `https://rec.example/?utm_source=fb&utm_campaign=c1&fbclid=F&gclid=G&ttclid=T&rcid=${makeRcid(r.ts, 'abc')}`,
+      `https://rec.example/?utm_source=fb&utm_campaign=c1&fbclid=F&gclid=G&ttclid=T&dvr=1&rcid=${makeRcid(r.ts, 'abc')}`,
     );
   });
 
@@ -177,7 +177,7 @@ describe('4. record guarda host, path, search e location', () => {
     await decide(req({ path: shuffled }), cfg(), l);
     const r = await decide(req({ requestId: 'abc', path: shuffled }), cfg(), l);
     expect(r.location).toBe(
-      `https://rec.example/?utm_source=fb&utm_campaign=c1&fbclid=F&gclid=G&ttclid=T&rcid=${makeRcid(r.ts, 'abc')}`,
+      `https://rec.example/?utm_source=fb&utm_campaign=c1&fbclid=F&gclid=G&ttclid=T&dvr=1&rcid=${makeRcid(r.ts, 'abc')}`,
     );
   });
 

@@ -159,8 +159,8 @@ try {
   check('clone, 2º hit: 302', r.status === 302, String(r.status));
   const u = loc ? new URL(loc) : null;
   check('302 vai para o destino de recuperação', u?.origin === 'https://rec.example' && u?.pathname === '/lp', loc);
-  check('302 leva as cinco atribuições na ordem e rcid no fim, sem lixo',
-    u !== null && [...u.searchParams.keys()].join() === 'utm_source,utm_campaign,fbclid,gclid,ttclid,rcid' && /^rc_/.test(u.searchParams.get('rcid') ?? ''), loc);
+  check('302 leva as cinco atribuições na ordem, o contador dvr=1 e rcid no fim, sem lixo',
+    u !== null && [...u.searchParams.keys()].join() === 'utm_source,utm_campaign,fbclid,gclid,ttclid,dvr,rcid' && u.searchParams.get('dvr') === '1' && /^rc_/.test(u.searchParams.get('rcid') ?? ''), loc);
   check('302 sem header próprio do serviço', Object.keys(r.headers).filter((h) => h.startsWith('x-')).length === 0, JSON.stringify(r.headers));
 
   // 2b) regras do snapshot: só no retorno, só em clone; a regra malformada é descartada sem derrubar a config
