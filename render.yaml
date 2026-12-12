@@ -1,0 +1,31 @@
+# Painel no Render (plano free). Atualiza sozinho a cada push na main.
+# Blueprint: Render > New > Blueprint > escolher este repositório.
+services:
+  - type: web
+    name: desvio-panel
+    runtime: node
+    plan: free
+    branch: main
+    autoDeployTrigger: commit
+    buildCommand: npm ci && npm run build -w apps/panel
+    startCommand: npm run start -w apps/panel
+    healthCheckPath: /login
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: DATABASE_URL
+        sync: false
+      - key: TOTP_ENC_KEY
+        sync: false
+      - key: EDGE_URL
+        sync: false
+      - key: INGEST_TOKEN
+        sync: false
+      - key: CF_ACCOUNT_ID
+        sync: false
+      - key: CF_KV_NAMESPACE_ID
+        sync: false
+      - key: CF_API_TOKEN
+        sync: false
+      - key: KV_CONFIG_KEY
+        value: config

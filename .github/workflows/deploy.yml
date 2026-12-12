@@ -1,0 +1,77 @@
+name: ci-deploy
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx vitest run
+      - run: npm run build -w apps/edge
+      - run: npm run e2e -w apps/edge
+      - run: npm run build -w apps/panel
+
+  # Só roda na main, depois dos testes. Falhou algo acima, nada vai ao ar.
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      # Migrations antes do edge: o painel e o edge só enxergam o esquema novo depois dele existir.
+      - name: Migrations (Postgres)
+        run: npm run migrate -w packages/db
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+      - name: Fila do log (cria se não existir)
+        run: npx wrangler queues create desvio-log || echo "fila já existe"
+        working-directory: apps/edge
+
+      - name: Build e deploy do edge
+        run: |
+          npm run build
+          npx wrangler deploy \
+            --var "INGEST_URL:${{ vars.INGEST_URL }}" \
+            --var "ORIGIN_URL:${{ vars.ORIGIN_URL }}"
+        working-directory: apps/edge
+
+      - name: Secrets do edge
+        run: |
+          node -e '
+            const e = process.env;
+            process.stdout.write(JSON.stringify({
+              UPSTASH_REDIS_REST_URL: e.UPSTASH_REDIS_REST_URL,
+              UPSTASH_REDIS_REST_TOKEN: e.UPSTASH_REDIS_REST_TOKEN,
+              INGEST_TOKEN: e.INGEST_TOKEN,
+            }));
+          ' | npx wrangler secret bulk
+        working-directory: apps/edge
+        env:
+          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+          INGEST_TOKEN: ${{ secrets.INGEST_TOKEN }}
