@@ -1,0 +1,19 @@
+{
+  "name": "@desvio/snippet",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/build.ts",
+  "types": "src/build.ts",
+  "dependencies": {
+    "@desvio/core": "*",
+    "esbuild": "^0.28.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0"
+  },
+  "scripts": {
+    "gen": "tsx scripts/gen-source.ts"
+  }
+}

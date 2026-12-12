@@ -1,0 +1,27 @@
+name = "desvio-edge"
+main = "dist/worker.js"
+compatibility_date = "2026-12-01"
+
+# Troque pelos ids reais antes do deploy.
+[[kv_namespaces]]
+binding = "CONFIG"
+id = "REPLACE_ME"
+
+[[queues.producers]]
+binding = "LOG_QUEUE"
+queue = "desvio-log"
+
+# O próprio Worker consome a fila: entrega os lotes de log ao painel (POST INGEST_URL).
+[[queues.consumers]]
+queue = "desvio-log"
+max_batch_size = 50
+max_batch_timeout = 5
+max_retries = 5
+
+[vars]
+# Rota de ingestão do painel. O token vai como secret (INGEST_TOKEN), igual ao do painel.
+# INGEST_URL = "https://painel.meusite.com.br/api/ingest"
+# Opcional: origem para onde o edge faz proxy. Sem isso, passa a requisição adiante.
+# ORIGIN_URL = "https://origem.meusite.com.br"
+
+# Secrets (wrangler secret put): UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN, INGEST_TOKEN

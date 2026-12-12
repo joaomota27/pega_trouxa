@@ -1,0 +1,19 @@
+{
+  "name": "@desvio/edge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --format=esm --minify --target=es2022 --outfile=dist/worker.js && node scripts/check-size.mjs",
+    "dev": "wrangler dev",
+    "deploy": "npm run build && wrangler deploy",
+    "e2e": "node scripts/e2e-workerd.mjs"
+  },
+  "dependencies": {
+    "@desvio/core": "*"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "wrangler": "^4.173.1"
+  }
+}

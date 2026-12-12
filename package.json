@@ -1,0 +1,17 @@
+{
+  "name": "desvio",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p packages/core --noEmit && tsc -p apps/edge --noEmit && tsc -p packages/snippet --noEmit && tsc -p packages/db --noEmit && tsc -p apps/panel --noEmit",
+    "build": "npm run build -w apps/edge && npm run build -w apps/panel"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  }
+}

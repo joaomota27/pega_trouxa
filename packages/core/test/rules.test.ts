@@ -1,0 +1,283 @@
+import { describe, expect, it } from 'vitest';
+import { decide, FailingLedger, spinKey, LedgerError, MAX_RULES, MemoryLedger, parseCondition, parseConfig, replay, RULE_FIELDS, type Rule } from '../src';
+import { cfg, req } from './helpers';
+
+const rule = (id: string, condition: unknown, action: Rule['action'] = 'ENCAMINHAR'): Rule => ({
+  id,
+  name: id,
+  action,
+  condition: parseCondition(condition),
+});
+const ANY_HOST = { field: 'host', op: 'contains', value: '.' };
+const BOT = { 'user-agent': 'python-requests/2.31', accept: '*/*' }; // score 100, policy rate_limit sem regra
+
+/** 1º hit descartado, devolve o 2º (retorno do mesmo fingerprint). */
+async function second(c = cfg(), over: Parameters<typeof req>[0] = {}, l = new MemoryLedger()) {
+  await decide(req(over), c, l);
+  return decide(req({ requestId: 'r2', ...over }), c, l);
+}
+
+describe('regras no pipeline: ordem e escopo', () => {
+  it('BUG 1: score existe quando a regra roda. Condição score >= 70 casa num request de score 100', async () => {
+    const c = cfg({ rules: [rule('r-score', { field: 'score', op: 'gte', value: 70 }, 'COMPLETA')] });
+    const r = await second(c, { headers: BOT });
+    expect(r.score).toBeGreaterThanOrEqual(70);
+    expect(r).toMatchObject({ decision: 'COMPLETA', reason: 'rule', rule: 'rule:r-score' });
+    expect(r.obs.ruleId).toBe('r-score');
+    // navegador comum (score baixo): a mesma regra não casa e a alocação decide
+    const b = await second(c);
+    expect(b.score).toBeLessThan(70);
+    expect(b.reason).toBe('alloc_hit');
+  });
+
+  it('regra que casa isenta do rate limit: o veredito FICA rate_limit e rateLimitApplied vira false', async () => {
+    const sem = await second(cfg(), { headers: BOT });
+    expect(sem).toMatchObject({ policy: { action: 'rate_limit' }, rateLimitApplied: true });
+    const com = await second(cfg({ rules: [rule('r1', { field: 'score', op: 'gte', value: 70 }, 'COMPLETA')] }), { headers: BOT });
+    expect(com).toMatchObject({ reason: 'rule', policy: { action: 'rate_limit' }, rateLimitApplied: false });
+  });
+
+  it('rateLimitApplied: true em todo registro sem regra (bloqueio, allowlist, own, alocação)', async () => {
+    expect((await second(cfg())).rateLimitApplied).toBe(true);
+    expect((await decide(req({ host: 'meusite.com.br' }), cfg(), new MemoryLedger())).rateLimitApplied).toBe(true);
+    expect((await second(cfg(), { headers: { 'user-agent': 'facebookexternalhit/1.1' } })).rateLimitApplied).toBe(true);
+  });
+
+  it('replay acusa rateLimitApplied adulterado e aceita registro antigo sem o campo (= true)', async () => {
+    const c = cfg();
+    const l = new MemoryLedger();
+    await decide(req(), c, l);
+    const input = req({ requestId: 'r2' });
+    const record = await decide(input, c, l);
+    expect((await replay({ input, record: { ...record, rateLimitApplied: false } }, c)).ok).toBe(false);
+    const { rateLimitApplied: _drop, ...old } = record;
+    expect((await replay({ input, record: old as typeof record }, c)).ok).toBe(true);
+  });
+
+  it('1º hit: regra nunca vale, qualquer ação (invariante do primeiro hit, clone incluso)', async () => {
+    for (const action of ['ENCAMINHAR', 'COMPLETA'] as const) {
+      const r = await decide(req(), cfg({ rules: [rule('r1', ANY_HOST, action)] }), new MemoryLedger());
+      expect(r).toMatchObject({ decision: 'COMPLETA', reason: 'first_hit', location: null });
+      expect(r.obs.ruleId).toBeUndefined();
+    }
+  });
+
+  it('retorno: ENCAMINHAR por regra tem location, rcid gerado e atribuição propagada', async () => {
+    const r = await second(cfg({ rules: [rule('r1', ANY_HOST)] }, 0), { path: '/?utm_source=fb' }); // alocação em 0%: só a regra encaminha
+    expect(r).toMatchObject({ decision: 'ENCAMINHAR', reason: 'rule', rule: 'rule:r1' });
+    expect(r.rcid).toBe(new URL(r.location!).searchParams.get('rcid'));
+    expect(new URL(r.location!).searchParams.get('utm_source')).toBe('fb');
+  });
+
+  it('BUG 2: chegada no host de recuperação (own) com rcid válido e regra que casa em tudo: COMPLETA, location nula', async () => {
+    const rcid = 'rc_lx3k9z1a2b';
+    const c = cfg({ rules: [rule('r1', ANY_HOST)] });
+    const l = new MemoryLedger();
+    const input = req({ host: 'rec.example', path: `/lp?rcid=${rcid}` });
+    // mesmo com retorno do fingerprint (2 chegadas): nunca regra em origin own
+    const rows = [await decide(input, c, l), await decide({ ...input, requestId: 'r2' }, c, l)];
+    for (const r of rows) {
+      expect(r).toMatchObject({ decision: 'COMPLETA', reason: 'own_host', origin: 'own', location: null, rcid });
+      expect(r.obs.ruleId).toBeUndefined();
+    }
+  });
+
+  it('primeira regra que casa vence; regra que não casa cai na alocação', async () => {
+    const c = cfg({
+      rules: [
+        rule('nao-casa', { field: 'host', op: 'eq', value: 'outro.com' }),
+        rule('a', { field: 'path', op: 'contains', value: '/lp' }, 'COMPLETA'),
+        rule('b', ANY_HOST),
+      ],
+    });
+    expect(await second(c, { path: '/lp' })).toMatchObject({ reason: 'rule', rule: 'rule:a', decision: 'COMPLETA' });
+    expect(await second(c, { path: '/x' })).toMatchObject({ reason: 'rule', rule: 'rule:b', decision: 'ENCAMINHAR' });
+    expect(await second(cfg({ rules: [rule('nao-casa', { field: 'host', op: 'eq', value: 'outro.com' })] }))).toMatchObject({ reason: 'alloc_hit' });
+  });
+
+  it('bloqueio de IA e allowlist vêm ANTES: regra não desbloqueia nem tira plataforma da allowlist', async () => {
+    const c = cfg({ rules: [rule('r1', ANY_HOST)] });
+    const ai = await second(c, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; GPTBot/1.1)' } });
+    expect(ai).toMatchObject({ reason: 'ai_policy', policy: { action: 'block' } });
+    const al = await second(c, { headers: { 'user-agent': 'facebookexternalhit/1.1' } });
+    expect(al.reason).toBe('allowlist');
+  });
+
+  it('pausa vale contra regra ENCAMINHAR; regra COMPLETA segue valendo', async () => {
+    const paused = { allocation: { paused: true, globalPct: 100, epoch: 1, hourlyCap: 1000, ttlSec: 86400 } };
+    const r = await second(cfg({ ...paused, rules: [rule('r1', ANY_HOST)] }));
+    expect(r).toMatchObject({ decision: 'COMPLETA', reason: 'alloc_paused', location: null });
+    const c = await second(cfg({ ...paused, rules: [rule('r1', ANY_HOST, 'COMPLETA')] }));
+    expect(c.reason).toBe('rule');
+  });
+
+  it('regra ENCAMINHAR sem recoveryUrl https utilizável: COMPLETA no_destination, nunca 302 sem destino', async () => {
+    const r = await second(cfg({ recoveryUrl: 'http://x/', rules: [rule('r1', ANY_HOST)] }));
+    expect(r).toMatchObject({ decision: 'COMPLETA', reason: 'no_destination', location: null, rcid: null });
+  });
+
+  it('ledger fora: regra não roda, abre para COMPLETA ledger_error', async () => {
+    const r = await decide(req(), cfg({ rules: [rule('r1', ANY_HOST)] }), new FailingLedger('LEDGER_DOWN'));
+    expect(r.reason).toBe('ledger_error');
+  });
+
+  it('replay reproduz a decisão por regra e acusa regra removida do snapshot', async () => {
+    const c = cfg({ rules: [rule('r1', ANY_HOST)] });
+    const l = new MemoryLedger();
+    await decide(req(), c, l);
+    const input = req({ requestId: 'r2' });
+    const record = await decide(input, c, l);
+    expect(record.reason).toBe('rule');
+    expect((await replay({ input, record }, c)).ok).toBe(true);
+    const sem = await replay({ input, record }, { ...c, rules: [] });
+    expect(sem.ok).toBe(false);
+  });
+});
+
+describe('regras: ausência de campo', () => {
+  it('neq exige campo presente: request sem country NÃO casa neq BR; com country diferente casa', async () => {
+    const c = cfg({ rules: [rule('nbr', { field: 'country', op: 'neq', value: 'BR' }, 'COMPLETA')] });
+    expect((await second(c)).reason).toBe('alloc_hit'); // sem country: não casa
+    expect((await second(c, { country: 'US' })).rule).toBe('rule:nbr');
+    expect((await second(c, { country: 'BR' })).reason).toBe('alloc_hit');
+  });
+  it('exists e missing; "ausente ou diferente" se escreve com any[missing, neq]', async () => {
+    const miss = cfg({ rules: [rule('m', { field: 'country', op: 'missing' }, 'COMPLETA')] });
+    expect((await second(miss)).rule).toBe('rule:m');
+    expect((await second(miss, { country: 'BR' })).reason).toBe('alloc_hit');
+    const ex = cfg({ rules: [rule('e', { field: 'country', op: 'exists' }, 'COMPLETA')] });
+    expect((await second(ex, { country: 'BR' })).rule).toBe('rule:e');
+    expect((await second(ex)).reason).toBe('alloc_hit');
+    const both = cfg({ rules: [rule('x', { any: [{ field: 'country', op: 'missing' }, { field: 'country', op: 'neq', value: 'BR' }] }, 'COMPLETA')] });
+    expect((await second(both)).rule).toBe('rule:x');
+    expect((await second(both, { country: 'BR' })).reason).toBe('alloc_hit');
+  });
+  it('exists/missing não aceitam valor; string vazia conta como ausente', () => {
+    expect(() => parseCondition({ field: 'country', op: 'exists', value: 'x' })).toThrow(/não leva valor/);
+    expect(parseCondition({ field: 'country', op: 'missing' })).toEqual({ field: 'country', op: 'missing' });
+  });
+});
+
+describe('regra ENCAMINHAR respeita hourlyCap', () => {
+  const capped = (hourlyCap: number) => ({ allocation: { paused: false, globalPct: 0, epoch: 1, hourlyCap, ttlSec: 86400 } });
+  it('estourou o teto: degrada para COMPLETA hourly_cap; antes disso encaminha', async () => {
+    const c = cfg({ ...capped(1), rules: [rule('r1', ANY_HOST)] });
+    const l = new MemoryLedger();
+    await decide(req({ ip: '203.0.113.10' }), c, l); // 1º hit
+    const a = await decide(req({ requestId: 'a' }), c, l);
+    const b = await decide(req({ requestId: 'b' }), c, l);
+    expect(a).toMatchObject({ decision: 'ENCAMINHAR', reason: 'rule', obs: { capCount: 1 } });
+    expect(b).toMatchObject({ decision: 'COMPLETA', reason: 'hourly_cap', location: null, rcid: null, rule: 'rule:r1:hourly_cap', obs: { capCount: 2 } });
+  });
+  it('hourlyCap 0: regra ENCAMINHAR nunca encaminha', async () => {
+    const r = await second(cfg({ ...capped(0), rules: [rule('r1', ANY_HOST)] }));
+    expect(r).toMatchObject({ decision: 'COMPLETA', reason: 'hourly_cap' });
+  });
+  it('o contador é o mesmo da alocação por bucket (spin:clone:hora)', async () => {
+    const c = cfg({ allocation: { paused: false, globalPct: 100, epoch: 1, hourlyCap: 1, ttlSec: 86400 }, rules: [rule('r1', { field: 'path', op: 'contains', value: '/regra' })] });
+    const l = new MemoryLedger();
+    await decide(req(), c, l);
+    expect((await decide(req({ requestId: 'a', path: '/x' }), c, l)).reason).toBe('alloc_hit'); // por bucket, consome a vaga
+    expect((await decide(req({ requestId: 'b', path: '/regra' }), c, l)).reason).toBe('hourly_cap'); // a regra já encontra o teto cheio
+  });
+  it('regra COMPLETA não consome vaga; bucket continua ignorado pela regra (globalPct 0 encaminha)', async () => {
+    const c = cfg({ ...capped(1), rules: [rule('c', { field: 'path', op: 'contains', value: '/c' }, 'COMPLETA'), rule('e', ANY_HOST)] });
+    const l = new MemoryLedger();
+    await decide(req(), c, l);
+    for (let i = 0; i < 3; i++) expect((await decide(req({ requestId: `c${i}`, path: '/c' }), c, l)).reason).toBe('rule');
+    expect((await decide(req({ requestId: 'e', path: '/x' }), c, l)).decision).toBe('ENCAMINHAR');
+  });
+  it('regra COMPLETA que casa várias vezes não consome vaga: com hourlyCap 1 a alocação seguinte ainda encaminha', async () => {
+    const c = cfg({
+      allocation: { paused: false, globalPct: 100, epoch: 1, hourlyCap: 1, ttlSec: 86400 },
+      rules: [rule('c', { field: 'path', op: 'contains', value: '/c' }, 'COMPLETA')],
+    });
+    const l = new MemoryLedger();
+    await decide(req(), c, l); // 1º hit
+    for (let i = 0; i < 5; i++) {
+      const r = await decide(req({ requestId: `c${i}`, path: '/c' }), c, l);
+      expect(r).toMatchObject({ reason: 'rule', decision: 'COMPLETA', obs: { capCount: null } });
+    }
+    const next = await decide(req({ requestId: 'x', path: '/x' }), c, l);
+    expect(next).toMatchObject({ decision: 'ENCAMINHAR', reason: 'alloc_hit', obs: { capCount: 1 } });
+  });
+
+  it('regra e alocação usam a MESMA chave do teto (spinKey da origem do request), nada fixo', async () => {
+    const c = cfg({
+      allocation: { paused: false, globalPct: 100, epoch: 1, hourlyCap: 10, ttlSec: 86400 },
+      rules: [rule('r', { field: 'path', op: 'contains', value: '/regra' })],
+    });
+    const l = new MemoryLedger();
+    const first = req();
+    await decide(first, c, l);
+    const viaBucket = await decide(req({ requestId: 'a', path: '/x' }), c, l);
+    const viaRule = await decide(req({ requestId: 'b', path: '/regra' }), c, l);
+    expect([viaBucket.reason, viaRule.reason]).toEqual(['alloc_hit', 'rule']);
+    const key = spinKey(viaBucket.origin, first.ts);
+    expect(l.peek(key)).toBe(2); // as duas vagas caíram no mesmo contador
+    expect(viaRule.obs.capCount).toBe(2);
+    expect(viaRule.origin).toBe(viaBucket.origin);
+  });
+
+  it('ledger fora na hora de tomar a vaga: abre para COMPLETA ledger_error', async () => {
+    const l = new MemoryLedger();
+    await decide(req(), cfg({ rules: [rule('r1', ANY_HOST)] }), l);
+    const flaky = { touch: l.touch.bind(l), incr: () => Promise.reject(new LedgerError('LEDGER_TIMEOUT')) };
+    const r = await decide(req({ requestId: 'x' }), cfg({ rules: [rule('r1', ANY_HOST)] }), flaky);
+    expect(r).toMatchObject({ decision: 'COMPLETA', reason: 'ledger_error', obs: { error: 'LEDGER_TIMEOUT' } });
+  });
+});
+
+describe('regras: campos só de entrada', () => {
+  it('lista fechada, sem campos de saída nem origin', () => {
+    expect([...RULE_FIELDS]).toEqual(['country', 'asn', 'host', 'path', 'score', 'origin']);
+    for (const f of ['decision', 'reason', 'rule', 'policy_action', 'action']) {
+      expect(() => parseCondition({ field: f, op: 'eq', value: 'x' })).toThrow(/campo desconhecido/);
+    }
+  });
+  it('country e asn avaliam a entrada do request', async () => {
+    const c = cfg({ rules: [rule('br', { field: 'country', op: 'eq', value: 'BR' }, 'COMPLETA'), rule('asn', { field: 'asn', op: 'eq', value: 64500 }, 'COMPLETA')] });
+    expect((await second(c, { country: 'BR' })).rule).toBe('rule:br');
+    expect((await second(c, { country: 'US' })).rule).toBe('rule:asn');
+    expect((await second(c, { country: 'US', asn: 1 })).reason).toBe('alloc_hit');
+  });
+});
+
+describe('parseConfig: regra malformada invalida só ela', () => {
+  const good = { version: 'v1', ownHosts: ['rec.example'], recoveryUrl: 'https://rec.example/' };
+  const ok = { id: 'ok', name: 'ok', action: 'COMPLETA', condition: { field: 'host', op: 'eq', value: 'a.com' } };
+
+  it('mantém as boas na ordem, descarta as ruins e reporta cada uma', () => {
+    const issues: string[] = [];
+    const c = parseConfig(
+      {
+        ...good,
+        rules: [
+          { ...ok, id: 'a' },
+          { ...ok, id: 'b', condition: { field: 'decision', op: 'eq', value: 'x' } }, // campo de saída
+          { ...ok, id: 'c', action: 'XYZ' },
+          { ...ok, id: 'd', condition: { all: [] } },
+          'lixo',
+          { ...ok, id: 'e' },
+        ],
+      },
+      (m) => issues.push(m),
+    );
+    expect(c?.rules.map((r) => r.id)).toEqual(['a', 'e']);
+    expect(issues).toHaveLength(4);
+    expect(issues.join('|')).toMatch(/rules\[1\] \(b\).*campo desconhecido/);
+  });
+  it('rules ausente = lista vazia sem aviso; rules que não é lista = aviso e vazia', () => {
+    const issues: string[] = [];
+    expect(parseConfig(good, (m) => issues.push(m))?.rules).toEqual([]);
+    expect(issues).toEqual([]);
+    expect(parseConfig({ ...good, rules: 'x' }, (m) => issues.push(m))?.rules).toEqual([]);
+    expect(issues).toHaveLength(1);
+  });
+  it(`limite de ${MAX_RULES} regras`, () => {
+    const issues: string[] = [];
+    const rules = Array.from({ length: MAX_RULES + 5 }, (_, i) => ({ ...ok, id: `r${i}` }));
+    expect(parseConfig({ ...good, rules }, (m) => issues.push(m))?.rules).toHaveLength(MAX_RULES);
+    expect(issues).toHaveLength(1);
+  });
+});

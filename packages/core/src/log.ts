@@ -1,0 +1,100 @@
+import { RCID_RE, type BeaconV1 } from './clone';
+import type { DecisionRecord } from './pipeline';
+import type { RequestInput } from './types';
+
+/**
+ * `reduced` = a variante REDUZIDA foi servida. Decisão REDUZIDA com ação `served` = a origem não entregou a
+ * variante e o visitante recebeu a página completa (fallback em runtime, registrado como foi).
+ */
+export type EnforcedAction = 'served' | 'redirected' | 'blocked' | 'rate_limited' | 'reduced';
+
+/** Linha emitida pelo edge para a fila de log; o db a persiste e o replay a consome. */
+export type EdgeLogRow =
+  | {
+      kind: 'decision';
+      /** headers reduzidos ao que o pipeline lê: suficiente para o replay */
+      input: RequestInput;
+      record: DecisionRecord;
+      action: EnforcedAction;
+      status: number;
+    }
+  | {
+      kind: 'beacon';
+      ts: number;
+      requestId: string;
+      fp: string;
+      country: string | null;
+      asn: number | null;
+      ok: boolean;
+      reason: string | null;
+      beacon: BeaconV1 | null;
+      /** `d` reportado bate com snippetPct da config? */
+      consistent: boolean | null;
+      configVersion: string;
+    };
+
+// ── Validação de linhas vindas da rede (fila → ingestão) ────────────────────────────────────
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isStr = (v: unknown): v is string => typeof v === 'string';
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isNullableNum = (v: unknown): boolean => v === null || isNum(v);
+const isNullableStr = (v: unknown): boolean => v === null || isStr(v);
+
+function decisionRowError(r: Record<string, unknown>): string | null {
+  if (!['served', 'redirected', 'blocked', 'rate_limited', 'reduced'].includes(r['action'] as string)) return 'action inválida';
+  if (!isNum(r['status'])) return 'status inválido';
+  const i = r['input'];
+  const d = r['record'];
+  if (!isObj(i) || !isStr(i['requestId']) || !isNum(i['ts']) || !isStr(i['host']) || !isStr(i['ip']) || !isStr(i['path'])) return 'input inválido';
+  if (!isObj(i['headers']) || !Object.values(i['headers']).every(isStr)) return 'headers inválidos';
+  if (!isObj(d)) return 'record inválido';
+  const strs = ['requestId', 'host', 'path', 'search', 'inputHash', 'reason', 'rule', 'fp', 'configVersion'] as const;
+  for (const k of strs) if (!isStr(d[k])) return `record.${k} inválido`;
+  if (!isNum(d['ts'])) return 'record.ts inválido';
+  if (d['decision'] !== 'COMPLETA' && d['decision'] !== 'ENCAMINHAR' && d['decision'] !== 'REDUZIDA') return 'record.decision inválida';
+  if (d['origin'] !== 'own' && d['origin'] !== 'clone') return 'record.origin inválida';
+  if (!isNum(d['score']) || !Number.isInteger(d['score']) || d['score'] < 0 || d['score'] > 100) return 'record.score inválido';
+  if (!isNullableStr(d['location']) || !isNullableStr(d['rcid'])) return 'record.location/rcid inválidos';
+  if (!isNullableNum(d['bucket']) || !isNullableNum(d['effectivePct'])) return 'record.bucket/effectivePct inválidos';
+  if (d['decision'] === 'ENCAMINHAR' && (d['rcid'] === null || d['location'] === null)) return 'ENCAMINHAR exige rcid e location';
+  if (d['rcid'] !== null && !(typeof d['rcid'] === 'string' && RCID_RE.test(d['rcid']))) return 'rcid fora do formato';
+  if (d['location'] !== null && d['decision'] !== 'ENCAMINHAR') return 'location só existe em ENCAMINHAR';
+  const p = d['policy'];
+  if (!isObj(p) || !['allow', 'rate_limit', 'block'].includes(p['action'] as string)) return 'record.policy inválida';
+  if (!isObj(d['signals']) || !isObj(d['obs'])) return 'record.signals/obs inválidos';
+  return null;
+}
+
+function beaconRowError(r: Record<string, unknown>): string | null {
+  if (!isNum(r['ts']) || !isStr(r['requestId']) || !isStr(r['fp']) || !isStr(r['configVersion'])) return 'beacon: campos básicos inválidos';
+  if (typeof r['ok'] !== 'boolean' || !isNullableStr(r['reason'])) return 'beacon: ok/reason inválidos';
+  if (!isNullableStr(r['country']) || !isNullableNum(r['asn'])) return 'beacon: country/asn inválidos';
+  if (r['consistent'] !== null && typeof r['consistent'] !== 'boolean') return 'beacon: consistent inválido';
+  const b = r['beacon'];
+  if (b === null) return r['ok'] ? 'beacon aceito sem corpo' : null;
+  if (!isObj(b) || !isNum(b['v']) || !isStr(b['host']) || !isNum(b['b']) || !isNum(b['d']) || !isStr(b['tz']) || !isNum(b['sw']) || !isStr(b['atr'])) {
+    return 'beacon.corpo inválido';
+  }
+  if (typeof b['stale'] !== 'boolean') return 'beacon.stale inválido';
+  if (b['rc'] !== undefined && !isStr(b['rc'])) return 'beacon.rc inválido';
+  return null;
+}
+
+export type ParsedLogRows = { ok: true; rows: EdgeLogRow[] } | { ok: false; error: string };
+
+/**
+ * Confere o formato das linhas que chegam pela rede antes de gravar. Não substitui as
+ * constraints do banco: evita erro de SQL e lixo óbvio. Recusa o lote inteiro no primeiro problema.
+ */
+export function parseEdgeLogRows(raw: unknown, max = 100): ParsedLogRows {
+  if (!Array.isArray(raw)) return { ok: false, error: 'rows deve ser uma lista' };
+  if (raw.length === 0) return { ok: true, rows: [] };
+  if (raw.length > max) return { ok: false, error: `no máximo ${max} linhas por lote` };
+  for (const [i, r] of raw.entries()) {
+    if (!isObj(r)) return { ok: false, error: `linha ${i}: objeto esperado` };
+    const err = r['kind'] === 'decision' ? decisionRowError(r) : r['kind'] === 'beacon' ? beaconRowError(r) : 'kind desconhecido';
+    if (err) return { ok: false, error: `linha ${i}: ${err}` };
+  }
+  return { ok: true, rows: raw as EdgeLogRow[] };
+}

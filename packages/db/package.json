@@ -1,0 +1,25 @@
+{
+  "name": "@desvio/db",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "migrate": "tsx scripts/migrate.ts",
+    "seed": "tsx scripts/seed.ts",
+    "test:pg": "vitest run --config vitest.pg.config.ts",
+    "smoke:pg": "tsx scripts/smoke-pg.ts"
+  },
+  "dependencies": {
+    "@desvio/core": "*",
+    "pg": "^8.13.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.2.0",
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.11.0",
+    "embedded-postgres": "^17.12.0-beta.19",
+    "tsx": "^4.19.0"
+  }
+}

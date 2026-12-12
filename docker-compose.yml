@@ -1,0 +1,43 @@
+# Infraestrutura local de desenvolvimento. O painel e o edge rodam fora do Docker:
+#   npm run dev -w apps/panel      (painel, porta 3100)
+#   npx wrangler dev -c apps/edge/wrangler.toml   (edge; exige `npm run build -w apps/edge` antes)
+#
+# NÃO FOI EXECUTADO no ambiente em que foi escrito (sem Docker disponível). As imagens e
+# variáveis seguem a documentação de cada projeto; confira com `docker compose config`.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: desvio
+      POSTGRES_PASSWORD: desvio-dev
+      POSTGRES_DB: desvio
+    ports: ['5432:5432']
+    volumes: ['pgdata:/var/lib/postgresql/data']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U desvio -d desvio']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7
+    ports: ['6379:6379']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Emula a API REST do Upstash em cima do Redis local: é o que o edge fala (UPSTASH_REDIS_REST_URL).
+  upstash-rest:
+    image: hiett/serverless-redis-http:latest
+    depends_on:
+      redis: { condition: service_healthy }
+    environment:
+      SRH_MODE: env
+      SRH_TOKEN: desvio-dev-token
+      SRH_CONNECTION_STRING: redis://redis:6379
+    ports: ['8079:80']
+
+volumes:
+  pgdata:
