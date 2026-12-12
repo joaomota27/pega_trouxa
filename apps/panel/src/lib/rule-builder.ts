@@ -73,6 +73,12 @@ export const ACTION_LABEL = {
 } as const;
 export type ActionName = keyof typeof ACTION_LABEL;
 
+/** Ação pré-selecionada ao criar uma regra. */
+export const DEFAULT_ACTION: ActionName = 'REDUZIDA';
+
+/** Aviso mostrado ao escolher ENCAMINHAR: ele divide o limite por hora com o desvio automático. */
+export const ENCAMINHAR_WARNING = 'Atenção: ENCAMINHAR divide o limite de desvios por hora com o desvio automático de “Quanto desviar”. Muitas regras desse tipo esgotam o limite mais cedo e o resto passa a ver a página completa.';
+
 const NUMERIC: ReadonlySet<RuleField> = new Set<RuleField>(['asn', 'score']);
 const VALUELESS: ReadonlySet<RuleOp> = new Set<RuleOp>(['exists', 'missing']);
 

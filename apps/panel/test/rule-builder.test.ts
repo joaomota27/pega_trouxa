@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { buildCondition } from '../src/lib/rule-form';
-import { ACTION_LABEL, changeField, changeOp, emptyRow, leafOf, opsFor, sentence, toFormFields, type CondRow } from '../src/lib/rule-builder';
+import { ACTION_LABEL, DEFAULT_ACTION, ENCAMINHAR_WARNING, changeField, changeOp, emptyRow, leafOf, opsFor, sentence, toFormFields, type CondRow } from '../src/lib/rule-builder';
 
 const row = (over: Partial<CondRow>): CondRow => ({ ...emptyRow(), ...over });
+
+describe('ação padrão', () => {
+  it('o construtor começa em REDUZIDA e ENCAMINHAR traz o aviso do limite por hora', () => {
+    expect(DEFAULT_ACTION).toBe('REDUZIDA');
+    expect(Object.keys(ACTION_LABEL)).toContain(DEFAULT_ACTION);
+    expect(ENCAMINHAR_WARNING).toMatch(/limite de desvios por hora/);
+  });
+});
 
 describe('campo caminho', () => {
   it('link inteiro colado vira só o caminho', () => {

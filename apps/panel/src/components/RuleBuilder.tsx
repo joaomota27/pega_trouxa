@@ -5,7 +5,7 @@ import type { RuleField, RuleOp } from '@desvio/core';
 import { RULE_FIELDS } from '@desvio/core';
 import type { ActionState } from '@/lib/form';
 import {
-  ACTION_LABEL, changeField, changeOp, emptyRow, FIELD_LABEL, KNOWN_ASNS, OP_LABEL, opsFor, ORIGIN_LABEL, ORIGIN_VALUES, DEVICE_LABEL, DEVICE_VALUES, LIBRARY_LABEL, LIBRARY_VALUES,
+  ACTION_LABEL, DEFAULT_ACTION, ENCAMINHAR_WARNING, changeField, changeOp, emptyRow, FIELD_LABEL, KNOWN_ASNS, OP_LABEL, opsFor, ORIGIN_LABEL, ORIGIN_VALUES, DEVICE_LABEL, DEVICE_VALUES, LIBRARY_LABEL, LIBRARY_VALUES,
   SCORE_PRESETS, sentence, toFormFields, type ActionName, type CondRow, type Join,
 } from '@/lib/rule-builder';
 import { ActionForm, SubmitButton } from './ActionForm';
@@ -173,7 +173,7 @@ export function RuleBuilder({ action, domains }: { action: (p: ActionState, fd: 
   const countries = useCountries();
   const [rows, setRows] = useState<CondRow[]>([emptyRow()]);
   const [join, setJoin] = useState<Join>('all');
-  const [act, setAct] = useState<ActionName>('ENCAMINHAR');
+  const [act, setAct] = useState<ActionName>(DEFAULT_ACTION);
   const [target, setTarget] = useState('');
   const [scope, setScope] = useState('');
 
@@ -189,7 +189,7 @@ export function RuleBuilder({ action, domains }: { action: (p: ActionState, fd: 
   const reset = () => {
     setRows([emptyRow()]);
     setJoin('all');
-    setAct('ENCAMINHAR');
+    setAct(DEFAULT_ACTION);
     setTarget('');
     setScope('');
   };
@@ -254,6 +254,7 @@ export function RuleBuilder({ action, domains }: { action: (p: ActionState, fd: 
           {(Object.keys(ACTION_LABEL) as ActionName[]).map((a) => <option key={a} value={a}>{ACTION_LABEL[a]}</option>)}
         </select>
         <p className="hint">{ACTION_HINT[act]}</p>
+        {act === 'ENCAMINHAR' && <div className="banner" role="note" data-testid="encaminhar-warning"><span>{ENCAMINHAR_WARNING}</span></div>}
       </div>
       {act === 'REDIRECIONAR' && (
         <div className="field" style={{ maxWidth: 520 }}>
