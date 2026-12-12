@@ -28,9 +28,13 @@ describe('settings + auditoria', () => {
     expect(await listAudit(q)).toHaveLength(n);
   });
 
+  it('snippetPct não existe mais: o PCT do snippet é allocation.globalPct', async () => {
+    await expect(updateSettings(q, ACTOR, { snippetPct: 10 } as never)).rejects.toBeInstanceOf(SettingError);
+  });
+
   it('valida: IPv6, faixa, desconhecida, http, peso inválido', async () => {
     const bad: Array<Record<string, unknown>> = [
-      { ownIps: ['::1/128'] }, { clientIps: ['10.0.0.0/33'] }, { snippetPct: 101 }, { aiPolicy: 'xx' },
+      { ownIps: ['::1/128'] }, { clientIps: ['10.0.0.0/33'] }, { snippetPct: 50 }, { aiPolicy: 'xx' },
       { recoveryUrl: 'http://rec.example/' }, { weights: { inventado: 5 } }, { weights: { webdriver: 500 } },
       { allocation: { paused: false, globalPct: 150, epoch: 1, hourlyCap: 1, ttlSec: 86400 } },
       { naoExiste: 1 },
@@ -41,7 +45,7 @@ describe('settings + auditoria', () => {
   });
 
   it('um valor inválido no lote: nada é gravado', async () => {
-    await expect(updateSettings(q, ACTOR, { aiPolicy: 'block', snippetPct: 999 })).rejects.toBeInstanceOf(SettingError);
+    await expect(updateSettings(q, ACTOR, { aiPolicy: 'block', rateLimitAt: 999 })).rejects.toBeInstanceOf(SettingError);
     expect(await getSettings(q)).toEqual({});
     expect(await listAudit(q)).toHaveLength(0);
   });

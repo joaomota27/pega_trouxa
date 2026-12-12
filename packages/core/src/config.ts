@@ -20,8 +20,6 @@ export interface DesvioConfig extends AllowConfig, PolicyConfig {
   recoveryUrl: string;
   /** requisições/min por fingerprint quando a política é rate_limit */
   rateLimitPerMin: number;
-  /** PCT embutido no snippet em produção; confere o `d` dos beacons */
-  snippetPct: number;
   /** beacons com v menor são descartados (revogação: só para snippet ativamente prejudicial) */
   snippetMinVersion: number;
   /** versão atual do snippet; beacons entre min e current são aceitos como `stale` */
@@ -81,7 +79,6 @@ export function defaultConfig(overrides: Partial<DesvioConfig> = {}): DesvioConf
     aiPolicy: 'block',
     rateLimitAt: 70,
     rateLimitPerMin: 30,
-    snippetPct: 0,
     snippetMinVersion: 1,
     snippetCurrentVersion: 3,
     rules: [],
@@ -247,7 +244,6 @@ export function parseConfig(raw: unknown, onIssue: (message: string) => void = (
     aiPolicy: ai,
     rateLimitAt: clamp(num(o['rateLimitAt']) ?? d.rateLimitAt, 0, 100),
     rateLimitPerMin: Math.max(1, Math.trunc(num(o['rateLimitPerMin']) ?? d.rateLimitPerMin)),
-    snippetPct: clamp(num(o['snippetPct']) ?? d.snippetPct, 0, 100),
     snippetMinVersion: Math.max(0, Math.trunc(num(o['snippetMinVersion']) ?? d.snippetMinVersion)),
     snippetCurrentVersion: Math.max(
       Math.max(0, Math.trunc(num(o['snippetMinVersion']) ?? d.snippetMinVersion)),

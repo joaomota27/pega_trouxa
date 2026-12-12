@@ -28,7 +28,7 @@ export type EdgeLogRow =
       ok: boolean;
       reason: string | null;
       beacon: BeaconV1 | null;
-      /** `d` reportado bate com snippetPct da config? */
+      /** `d` reportado bate com allocation.globalPct da config (o PCT do snippet)? */
       consistent: boolean | null;
       configVersion: string;
     };

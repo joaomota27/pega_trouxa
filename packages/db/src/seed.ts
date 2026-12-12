@@ -31,7 +31,6 @@ export async function seedDev(q: Sql): Promise<{ actor: Actor; version: string }
     aiPolicy: 'block',
     rateLimitAt: 70,
     rateLimitPerMin: 30,
-    snippetPct: 0,
     snippetMinVersion: 1,
     snippetCurrentVersion: 3,
     allocation: { paused: false, globalPct: 0, epoch: 1, hourlyCap: 1000, ttlSec: 86400 },

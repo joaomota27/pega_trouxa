@@ -161,7 +161,7 @@ async function handleBeacon(request: Request, url: URL, cfg: DesvioConfig | null
         ok: parsed.ok,
         reason: parsed.ok ? null : parsed.reason,
         beacon: parsed.ok ? parsed.beacon : null,
-        consistent: parsed.ok ? beaconConsistent(parsed.beacon, cfg.snippetPct) : null,
+        consistent: parsed.ok ? beaconConsistent(parsed.beacon, cfg.allocation.globalPct) : null,
         configVersion: cfg.version,
       })
       .catch(() => undefined),

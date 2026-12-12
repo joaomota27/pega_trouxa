@@ -202,6 +202,7 @@ Ver `.env.example`. Resumo:
 - `npm audit`: 0 vulnerabilidades em dependências de produção; restam 6 em ferramentas de desenvolvimento (vitest 2 e
   seus esbuild/tinypool). O upgrade do vitest não resolve no npm (conflito de dependências) e ficou para depois.
 - O snippet pode ser removido de uma cópia por quem a faz; ele só recupera cópias não limpas. O `PCT` vai embutido:
-  cópias antigas mantêm o valor da época.
+  cópias antigas mantêm o valor da época. **Há uma porcentagem só**: o `PCT` do snippet é `allocation.globalPct` (a config não tem mais `snippetPct`;
+  a migration 015 apaga a chave antiga). Mudar o valor só chega a cópias que reinstalarem o código.
 - O log guarda a query crua da requisição (para o replay). A retenção (`purge_logs()`, a agendar) é o limite da exposição.
 - Trocar `TOTP_ENC_KEY` invalida todos os 2FA já cadastrados.

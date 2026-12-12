@@ -82,7 +82,7 @@ export async function saveVariantAction(_p: ActionState, fd: FormData): Promise<
 export async function saveSnippetAction(_p: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireAdmin();
   try {
-    const patch = { snippetPct: num(fd, 'snippetPct'), snippetCurrentVersion: num(fd, 'snippetCurrentVersion'), snippetMinVersion: num(fd, 'snippetMinVersion') };
+    const patch = { snippetCurrentVersion: num(fd, 'snippetCurrentVersion'), snippetMinVersion: num(fd, 'snippetMinVersion') };
     if (patch.snippetMinVersion > patch.snippetCurrentVersion) return fail('A versão mínima não pode passar da atual.');
     const changed = await updateSettings(sql(), actorOf(user), patch);
     refresh();

@@ -119,7 +119,7 @@ try {
   const cfg = {
     version: 'e2e', ownHosts: ['meusite.com.br', 'rec.example'], recoveryUrl: 'https://rec.example/lp',
     allocation: { paused: false, globalPct: 100, epoch: 1, hourlyCap: 1000, ttlSec: 86400 },
-    aiPolicy: 'block', rateLimitAt: 70, rateLimitPerMin: 3, snippetMinVersion: 1, snippetCurrentVersion: 3, snippetPct: 0,
+    aiPolicy: 'block', rateLimitAt: 70, rateLimitPerMin: 3, snippetMinVersion: 1, snippetCurrentVersion: 3,
     // regra ativa: COMPLETA em /sem-redirect (vence a alocação de 100%) e isenta o rate limit
     variant: { param: 'dv', value: 'r' },
     rules: [{ id: 'e2e-sem-redirect', name: 'sem redirect', action: 'COMPLETA', condition: { field: 'path', op: 'contains', value: '/sem-redirect' } },

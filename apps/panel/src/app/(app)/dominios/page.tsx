@@ -18,7 +18,7 @@ export default async function DomainsPage() {
   const [domains, settings] = await Promise.all([listDomains(q), getSettings(q)]);
   const recoveryUrl = typeof settings['recoveryUrl'] === 'string' ? settings['recoveryUrl'] : '';
   const variant = (settings['variant'] ?? null) as { param?: string; value?: string } | null;
-  const pct = typeof settings['snippetPct'] === 'number' ? settings['snippetPct'] : 0;
+  const pct = typeof (settings['allocation'] as { globalPct?: unknown } | undefined)?.globalPct === 'number' ? (settings['allocation'] as { globalPct: number }).globalPct : 0;
   const cur = typeof settings['snippetCurrentVersion'] === 'number' ? settings['snippetCurrentVersion'] : 3;
   const min = typeof settings['snippetMinVersion'] === 'number' ? settings['snippetMinVersion'] : 1;
 
@@ -157,12 +157,15 @@ export default async function DomainsPage() {
         </p>
         <ActionForm action={saveSnippetAction}>
           <div className="row">
-            <div className="field"><label htmlFor="snippetPct">% desviado pelo código (0 a 100)</label><input id="snippetPct" name="snippetPct" type="number" min={0} max={100} defaultValue={pct} disabled={!admin} /></div>
+            <div className="field">
+              <label>% desviado pelo código</label>
+              <div style={{ padding: '8px 0' }}><b>{pct}%</b> · <a href="/alocacao">mudar em Quanto desviar</a></div>
+            </div>
             <div className="field"><label htmlFor="snippetCurrentVersion">Versão atual do código</label><input id="snippetCurrentVersion" name="snippetCurrentVersion" type="number" min={1} defaultValue={cur} disabled={!admin} /></div>
             <div className="field"><label htmlFor="snippetMinVersion">Versão mais antiga aceita</label><input id="snippetMinVersion" name="snippetMinVersion" type="number" min={0} defaultValue={min} disabled={!admin} /></div>
             {admin && <SubmitButton>Salvar</SubmitButton>}
           </div>
-          <p className="hint"><b>Atenção:</b> a porcentagem fica gravada dentro do código. Cópias que já pegaram o código mantêm o valor antigo; mudar aqui só vale para quem colar o código de novo. Só mexa nas versões se souber o que está fazendo: avisos de versões abaixo da mais antiga aceita são ignorados.</p>
+          <p className="hint"><b>A porcentagem é a mesma de “Quanto desviar”</b> (um controle só). <b>Atenção:</b> ela fica gravada dentro do código. Cópias que já pegaram o código mantêm o valor antigo; só recebem o novo valor quando você <b>reinstalar o código</b>. Só mexa nas versões se souber o que está fazendo: avisos de versões abaixo da mais antiga aceita são ignorados.</p>
         </ActionForm>
         {snippetError && <div className="banner info" style={{ marginTop: 14 }}><span>{snippetError}</span></div>}
         {snippet && (

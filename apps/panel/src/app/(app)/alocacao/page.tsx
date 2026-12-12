@@ -38,7 +38,8 @@ export default async function AllocationPage() {
 
       <div className="card">
         <h2>Porcentagem geral</h2>
-        <p className="muted">Arraste a barra ou digite o número.</p>
+        <p className="muted">Arraste a barra ou digite o número. Este é o <b>único controle de porcentagem</b>: ele vale para o edge na hora de publicar e também é o valor gravado no código das cópias.</p>
+        <p className="hint">Cópias que já pegaram o código só recebem o novo valor quando você reinstalar o código (em Meus sites e código).</p>
         <ActionForm action={saveAllocation}>
           <PctSlider name="globalPct" initial={a.globalPct} disabled={readOnly} />
           <div className="field">

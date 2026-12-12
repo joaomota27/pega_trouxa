@@ -13,7 +13,6 @@ export const SETTING_KEYS = [
   'aiPolicy',
   'rateLimitAt',
   'rateLimitPerMin',
-  'snippetPct',
   'snippetMinVersion',
   'snippetCurrentVersion',
   'allocation',
@@ -80,9 +79,6 @@ export function validateSetting(key: string, v: unknown): void {
       return;
     case 'rateLimitPerMin':
       if (!isInt(v) || v < 1) bad('inteiro >= 1');
-      return;
-    case 'snippetPct':
-      if (!isInt(v) || v < 0 || v > 100) bad('inteiro 0-100');
       return;
     case 'snippetMinVersion':
     case 'snippetCurrentVersion':

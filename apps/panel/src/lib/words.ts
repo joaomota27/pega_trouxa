@@ -19,7 +19,6 @@ const PATH_LABEL: Record<string, string> = {
   ownAsns: 'Suas redes (nunca desviar)',
   clientIps: 'IPs de clientes (nunca desviar)',
   clientAsns: 'Redes de clientes (nunca desviar)',
-  snippetPct: 'Porcentagem do código (snippet)',
   snippetCurrentVersion: 'Versão atual do código (snippet)',
   snippetMinVersion: 'Versão mínima do código (snippet)',
   'allocation.globalPct': 'Quanto desviar (geral)',
@@ -68,7 +67,7 @@ export function pathLabel(path: string): string {
 export function valueText(path: string, v: unknown): string {
   if (v === undefined || v === null) return '—';
   if (typeof v === 'boolean') return v ? 'sim' : 'não';
-  if (path === 'allocation.globalPct' || path.startsWith('allocation.originPct') || path === 'snippetPct') return `${v}%`;
+  if (path === 'allocation.globalPct' || path.startsWith('allocation.originPct')) return `${v}%`;
   if (path === 'allocation.ttlSec' && typeof v === 'number') return `${Math.round((v / 3600) * 100) / 100} h`;
   if (path === 'aiPolicy') return ({ block: 'bloquear', rate_limit: 'frear', allow: 'permitir' } as Record<string, string>)[String(v)] ?? String(v);
   if (path === 'rules' && Array.isArray(v)) return `${v.length} regra(s)`;

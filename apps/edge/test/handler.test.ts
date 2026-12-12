@@ -22,7 +22,6 @@ const CFG: DesvioConfig = defaultConfig({
   ownHosts: ['meusite.com.br', 'rec.example'],
   recoveryUrl: 'https://rec.example/lp',
   rateLimitPerMin: 2,
-  snippetPct: 50,
   snippetMinVersion: 2,
   snippetCurrentVersion: 3,
   allocation: { paused: false, globalPct: 100, epoch: 1, hourlyCap: 1000, ttlSec: 86400 },
@@ -270,9 +269,9 @@ describe('edge: POST /o', () => {
     expect(rows[1]).toMatchObject({ ok: false, reason: 'bad_rc' });
   });
 
-  it('d incoerente com snippetPct é marcado, não rejeitado', async () => {
+  it('d incoerente com o PCT (allocation.globalPct) é marcado, não rejeitado', async () => {
     const { call, rows } = setup();
-    await post(call, body({ b: 80, d: 1 }));
+    await post(call, body({ b: 80, d: 0 })); // globalPct 100: b=80 estaria abaixo do PCT, então d=0 não bate
     expect(rows[0]).toMatchObject({ ok: true, consistent: false });
   });
 
