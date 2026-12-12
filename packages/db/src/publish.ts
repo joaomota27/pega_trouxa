@@ -23,11 +23,14 @@ export function versionOf(cfg: DesvioConfig): string {
  * Lança ConfigError (IP fora do suporte) ou ConfigBuildError (sem domínio, recoveryUrl ruim).
  */
 export async function buildConfig(q: Sql): Promise<DesvioConfig> {
-  const domains = await q.query<{ host: string }>('select host from domains where enabled order by host');
-  const settings = await getSettings(q);
-  const active = await q.query<{ id: string; name: string; condition: unknown; action: string }>(
-    `select id, name, condition, action from rules where status = 'active' order by position`,
-  );
+  // Leituras independentes: em paralelo, uma ida e volta ao banco em vez de três em sequência.
+  const [domains, settings, active] = await Promise.all([
+    q.query<{ host: string }>('select host from domains where enabled order by host'),
+    getSettings(q),
+    q.query<{ id: string; name: string; condition: unknown; action: string }>(
+      `select id, name, condition, action from rules where status = 'active' order by position`,
+    ),
+  ]);
   const issues: string[] = [];
   const cfg = parseConfig(
     { ...settings, version: 'pending', ownHosts: domains.map((d) => d.host), rules: active },
@@ -123,9 +126,17 @@ export async function getSnapshot(q: Sql, version: string): Promise<DesvioConfig
 export async function pendingChanges(
   q: Sql,
 ): Promise<{ pending: boolean; diff: DiffEntry[]; activeVersion: string | null; nextVersion: string | null; error: string | null }> {
-  const active = await activeSnapshot(q);
+  // Em paralelo: buildConfig pode lançar, então o snapshot ativo é lido antes e fora do try.
+  const activeP = activeSnapshot(q);
+  const nextP = buildConfig(q).then(
+    (c) => ({ c }),
+    (e: unknown) => ({ e }),
+  );
+  const active = await activeP;
   try {
-    const next = await buildConfig(q);
+    const r = await nextP;
+    if ('e' in r) throw r.e;
+    const next = r.c;
     const strip = (c: DesvioConfig | null) => (c ? { ...c, version: undefined } : {});
     return {
       pending: active?.version !== next.version,
