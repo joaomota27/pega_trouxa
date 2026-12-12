@@ -4,6 +4,7 @@
 declare const EDGE: string; // origem ABSOLUTA do edge, sem barra final
 declare const GO: string; // destino de recuperação, sem query nem hash
 declare const PCT: number; // 0-100
+declare const PAUSED: number; // 1 = alocação pausada no build: o código só avisa o edge, nunca redireciona
 declare const V: number; // versão do snippet (revogação via snippetMinVersion)
 declare const OWN: string; // hashes dos hostnames próprios (sem www), separados por vírgula. STRING, nunca array:
 // o esbuild içaria um array para `var` global na página do cliente
@@ -42,7 +43,7 @@ declare const OWN: string; // hashes dos hostnames próprios (sem www), separado
   }
   o.set('rcid', 'rc_' + n.toString(36) + h(String(Math.random())));
   // d = REDIRECT efetivo: retorno E bucket dentro do PCT. Primeiro hit é sempre 0.
-  const d = +(r && b < PCT);
+  const d = +(r && !PAUSED && b < PCT);
   // Beacon é best-effort: ausente, lançando ou falhando, o redirect abaixo roda igual.
   try {
     navigator.sendBeacon?.(

@@ -78,6 +78,27 @@ function load(opts: SnippetOptions, page: Page = {}) {
   return { beacons, replaced, store, timers, flush, rafCalls: () => rafCalls };
 }
 
+describe('PAUSED no build', () => {
+  const ret = (opts: SnippetOptions) => {
+    const store = new Map<string, string>([['dv', String(1_800_000_000_000 - 60_000)]]); // já visto: é retorno
+    return load(opts, { store });
+  };
+  it('com PAUSED o retorno NÃO redireciona (só avisa o edge, d=0)', () => {
+    const r = ret({ ...OPTS, pct: 100, paused: true });
+    r.flush();
+    expect(r.replaced).toHaveLength(0);
+    expect(JSON.parse(r.beacons[0]!.body)).toMatchObject({ r: 1, d: 0 });
+  });
+  it('sem PAUSED o mesmo retorno redireciona (controle)', () => {
+    const r = ret({ ...OPTS, pct: 100 });
+    r.flush();
+    expect(r.replaced).toHaveLength(1);
+  });
+  it('continua dentro do limite de bytes', () => {
+    expect(buildSnippet({ ...OPTS, paused: true }).bytes).toBeLessThanOrEqual(MAX_BYTES);
+  });
+});
+
 describe('build', () => {
   it('a fonte embutida está em dia com lock.ts (rode npm run gen -w packages/snippet)', () => {
     expect(LOCK_SOURCE).toBe(readFileSync(new URL('../src/lock.ts', import.meta.url), 'utf8'));

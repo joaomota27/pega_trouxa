@@ -1,0 +1,48 @@
+import { defaultConfig, type DesvioConfig } from '@desvio/core';
+import { describe, expect, it } from 'vitest';
+import { snippetFromSnapshot } from '../src/lib/snippet-from-snapshot';
+
+const snap = (over: Partial<DesvioConfig> = {}, alloc: Partial<DesvioConfig['allocation']> = {}): DesvioConfig =>
+  defaultConfig({
+    version: 'v-pub',
+    ownHosts: ['meusite.com.br'],
+    recoveryUrl: 'https://meusite.com.br/lp?x=1#y',
+    snippetCurrentVersion: 4,
+    allocation: { paused: false, globalPct: 20, epoch: 1, hourlyCap: 1000, ttlSec: 86400, ...alloc },
+    ...over,
+  });
+const EDGE = 'https://edge.exemplo.com/';
+
+describe('código das cópias a partir do snapshot publicado', () => {
+  it('sem publicação: sem código e com aviso (nunca gera do rascunho)', () => {
+    const v = snippetFromSnapshot(null, EDGE);
+    expect(v).toMatchObject({ ok: false });
+    expect((v as { error: string }).error).toMatch(/Publicar/);
+  });
+
+  it('usa o que está publicado: pct, versão, domínios e a recuperação sem query', () => {
+    const v = snippetFromSnapshot(snap(), EDGE);
+    expect(v).toMatchObject({ ok: true, pct: 20, version: 4, paused: false, configVersion: 'v-pub' });
+    if (v.ok) {
+      expect(v.tag.startsWith('<script>')).toBe(true);
+      expect(v.tag).toContain('https://meusite.com.br/lp');
+      expect(v.tag).not.toContain('x=1');
+    }
+  });
+
+  it('porcentagem fracionária antiga (12,5) arredonda em vez de derrubar a caixa', () => {
+    const v = snippetFromSnapshot(snap({}, { globalPct: 12.5 }), EDGE);
+    expect(v).toMatchObject({ ok: true, pct: 13 });
+  });
+
+  it('pausado: marca paused e o código gerado é diferente do ativo', () => {
+    const on = snippetFromSnapshot(snap({}, { paused: true }), EDGE);
+    const off = snippetFromSnapshot(snap(), EDGE);
+    expect(on).toMatchObject({ ok: true, paused: true });
+    expect(on.ok && off.ok && on.tag !== off.tag).toBe(true);
+  });
+
+  it('sem EDGE_URL: erro claro, não exceção', () => {
+    expect(snippetFromSnapshot(snap(), undefined)).toMatchObject({ ok: false });
+  });
+});

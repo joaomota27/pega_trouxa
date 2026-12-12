@@ -1,10 +1,9 @@
-import { buildSnippet } from '@desvio/snippet/src/build';
-import { getSettings, listDomains } from '@desvio/db';
+import { activeSnapshot, getSettings, listDomains } from '@desvio/db';
 import { ActionForm, SubmitButton } from '@/components/ActionForm';
 import { PageHead, Badge, Help } from '@/components/ui';
 import { sql } from '@/lib/db';
 import { env } from '@/lib/env';
-import { messageOf } from '@/lib/form';
+import { snippetFromSnapshot } from '@/lib/snippet-from-snapshot';
 import { requireUser } from '@/lib/session';
 import { addDomainAction, removeDomainAction, saveDecoyAction, saveRecoveryAction, saveSnippetAction, saveVariantAction, toggleDomainAction } from './actions';
 
@@ -15,30 +14,16 @@ export default async function DomainsPage() {
   const user = await requireUser();
   const admin = user.role === 'admin';
   const q = sql();
-  const [domains, settings] = await Promise.all([listDomains(q), getSettings(q)]);
+  const [domains, settings, snapshot] = await Promise.all([listDomains(q), getSettings(q), activeSnapshot(q)]);
   const recoveryUrl = typeof settings['recoveryUrl'] === 'string' ? settings['recoveryUrl'] : '';
   const variant = (settings['variant'] ?? null) as { param?: string; value?: string } | null;
   const pct = typeof (settings['allocation'] as { globalPct?: unknown } | undefined)?.globalPct === 'number' ? (settings['allocation'] as { globalPct: number }).globalPct : 0;
   const cur = typeof settings['snippetCurrentVersion'] === 'number' ? settings['snippetCurrentVersion'] : 3;
   const min = typeof settings['snippetMinVersion'] === 'number' ? settings['snippetMinVersion'] : 1;
 
-  let snippet: { tag: string; bytes: number } | null = null;
-  let snippetError: string | null = null;
-  const edge = env.edgeUrl();
-  if (!edge) snippetError = 'Falta uma configuração do servidor (EDGE_URL). Peça a quem instalou o sistema para preencher.';
-  else if (!recoveryUrl) snippetError = 'Preencha a página de recuperação no passo 2.';
-  else if (!domains.some((d) => d.enabled)) snippetError = 'Cadastre ao menos um site ativo no passo 1.';
-  else {
-    try {
-      const go = new URL(recoveryUrl);
-      go.search = '';
-      go.hash = '';
-      const b = buildSnippet({ edge: edge.replace(/\/$/, ''), go: go.toString(), pct, v: cur, ownHosts: domains.filter((d) => d.enabled).map((d) => d.host) });
-      snippet = { tag: b.tag, bytes: b.bytes };
-    } catch (e) {
-      snippetError = messageOf(e);
-    }
-  }
+  // O código vem do snapshot PUBLICADO. `pausedDraft` é o rascunho: pausar aqui ainda não mudou o código gerado.
+  const view = snippetFromSnapshot(snapshot, env.edgeUrl() ?? undefined);
+  const pausedDraft = (settings['allocation'] as { paused?: boolean } | undefined)?.paused === true;
 
   return (
     <>
@@ -167,11 +152,21 @@ export default async function DomainsPage() {
           </div>
           <p className="hint"><b>A porcentagem é a mesma de “Quanto desviar”</b> (um controle só). <b>Atenção:</b> ela fica gravada dentro do código. Cópias que já pegaram o código mantêm o valor antigo; só recebem o novo valor quando você <b>reinstalar o código</b>. Só mexa nas versões se souber o que está fazendo: avisos de versões abaixo da mais antiga aceita são ignorados.</p>
         </ActionForm>
-        {snippetError && <div className="banner info" style={{ marginTop: 14 }}><span>{snippetError}</span></div>}
-        {snippet && (
+        {(view.ok ? view.pct === 0 : pct === 0) && (
+          <div className="banner err" role="alert" data-testid="zero-pct" style={{ marginTop: 14 }}>
+            <span><b>Com 0%, ninguém volta.</b> O desvio automático está desligado: nenhum visitante de cópia é mandado de volta. (Só regras de encaminhar ou redirecionar continuam valendo.) Suba a porcentagem em <a href="/alocacao">Quanto desviar</a> e publique.</span>
+          </div>
+        )}
+        {(pausedDraft || (view.ok && view.paused)) && (
+          <div className="banner" role="note" data-testid="paused-note" style={{ marginTop: 14 }}>
+            <span><b>Desvio pausado.</b> O código gerado já nasce sem redirecionar, mas <b>o código já instalado em cópias ainda desvia até você reinstalar</b>. Pausar não alcança as cópias que já têm o código antigo.</span>
+          </div>
+        )}
+        {!view.ok && <div className="banner info" style={{ marginTop: 14 }}><span>{view.error}</span></div>}
+        {view.ok && (
           <div style={{ marginTop: 14 }}>
-            <p className="muted">{snippet.bytes} bytes · versão {cur} · {pct}% (valores já salvos, não os digitados acima)</p>
-            <textarea readOnly rows={7} value={snippet.tag} aria-label="Código para colar na página" />
+            <p className="muted">{view.bytes} bytes · versão {view.version} · {view.pct}%{view.paused ? ' (pausado)' : ''} · gerado da versão publicada <span className="mono">{view.configVersion}</span>. Mudanças ainda não publicadas não entram aqui.</p>
+            <textarea readOnly rows={7} value={view.tag} aria-label="Código para colar na página" />
           </div>
         )}
       </div>

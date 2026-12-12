@@ -9,8 +9,10 @@ import { actorOf, requireAdmin } from '@/lib/session';
 
 export async function saveAllocation(_p: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireAdmin();
-  const globalPct = num(fd, 'globalPct');
-  if (!Number.isFinite(globalPct) || globalPct < 0 || globalPct > 100) return fail('Percentual deve estar entre 0 e 100.');
+  const rawPct = num(fd, 'globalPct');
+  if (!Number.isFinite(rawPct) || rawPct < 0 || rawPct > 100) return fail('Percentual deve estar entre 0 e 100.');
+  // inteiro: o código das cópias (snippet) só aceita 0 a 100 inteiro; 12,5 viraria 13 em vez de quebrar a geração do código
+  const globalPct = Math.round(rawPct);
   try {
     const changed = await updateAllocation(sql(), actorOf(user), { globalPct, paused: fd.get('paused') === 'on' });
     revalidatePath('/', 'layout');

@@ -29,6 +29,11 @@ export default async function AllocationPage() {
         <p>A primeira visita de qualquer pessoa nunca é desviada, mesmo a 100%. Cada visitante cai sempre do mesmo lado: quem foi sorteado para ser desviado continua sendo, até você sortear de novo.</p>
         <p><b>Dica:</b> comece com 0%, publique, confira em <b>Visitas em tempo real</b> e suba aos poucos. As mudanças só valem depois de <b>Publicar</b>.</p>
       </Help>
+      {a.globalPct === 0 && !a.paused && (
+        <div className="banner err" role="alert" data-testid="zero-pct">
+          <span><b>Com 0%, ninguém volta.</b> Nenhum visitante de cópia é mandado de volta pelo desvio automático. Suba a porcentagem abaixo, salve e clique em Publicar. (Regras de encaminhar ou redirecionar continuam valendo.)</span>
+        </div>
+      )}
       <div className="cards">
         <Stat label="Desvio geral" value={`${a.globalPct}%`} hint={a.paused ? 'PAUSADO: ninguém é desviado' : 'ligado'} />
         <Stat label="Valendo agora" value={a.paused ? '0%' : `${a.globalPct}%`} hint="vale o menor entre o geral e o da origem" />

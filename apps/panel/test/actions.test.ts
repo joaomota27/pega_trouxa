@@ -130,6 +130,15 @@ describe('guarda das server actions (cadeia real: cookie → sessão no banco �
     expect(await count('select count(*) n from settings')).toBe(0);
   });
 
+  it('percentual fracionário vira inteiro (12,5 → 13) e o código das cópias continua gerável', async () => {
+    const alloc = await import('../src/app/(app)/alocacao/actions');
+    h.token = await sessionFor('chefe@x.com', 'admin');
+    expect(await alloc.saveAllocation(null, fd({ globalPct: '12.5' }))).toMatchObject({ ok: true });
+    const [row] = await h.q.query<{ value: { globalPct: number } }>(`select value from settings where key = 'allocation'`);
+    expect(row?.value.globalPct).toBe(13);
+    expect(Number.isInteger(row?.value.globalPct)).toBe(true);
+  });
+
   it('senha temporária: nenhuma página nem ação de escrita abre até trocar; a troca é liberada', async () => {
     const alloc = await import('../src/app/(app)/alocacao/actions');
     const acc = await import('../src/app/(app)/conta/actions');

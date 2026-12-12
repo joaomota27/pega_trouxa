@@ -10,6 +10,8 @@ export interface SnippetOptions {
   /** https://meusite.com.br/lp (sem query nem hash) */
   go: string;
   pct: number;
+  /** alocação pausada: o código gerado não redireciona (códigos já instalados continuam como foram gerados) */
+  paused?: boolean;
   v: number;
   /** hostnames próprios; subdomínios são cobertos pelo sufixo */
   ownHosts: string[];
@@ -44,6 +46,7 @@ export function buildSnippet(o: SnippetOptions): SnippetBuild {
       EDGE: JSON.stringify(o.edge),
       GO: JSON.stringify(o.go),
       PCT: String(o.pct),
+      PAUSED: o.paused ? '1' : '0',
       V: String(o.v),
       OWN: JSON.stringify(own.join(',')),
     },
