@@ -66,3 +66,16 @@ export function buildRedirectUrl(target: string, incoming: string | URLSearchPar
   url.searchParams.set(REDIRECT_MARK, String(hopsOf(src) + 1));
   return url.toString();
 }
+
+/**
+ * Visão de teste do operador, só em host PRÓPRIO: `?__v=1` força a página completa, `?__v=2` força a REDUZIDA
+ * (sem variante configurada, completa). Ignora as regras. Qualquer outro valor não faz nada.
+ * O edge remove `__v` antes de falar com a origem.
+ */
+export const PREVIEW_PARAM = '__v';
+
+export function previewOf(search: string | URLSearchParams): 1 | 2 | null {
+  const src = typeof search === 'string' ? new URLSearchParams(search.startsWith('?') ? search.slice(1) : search) : search;
+  const v = src.get(PREVIEW_PARAM);
+  return v === '1' ? 1 : v === '2' ? 2 : null;
+}

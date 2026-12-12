@@ -4,6 +4,7 @@ import {
   decide,
   normalize,
   parseBeacon,
+  PREVIEW_PARAM,
   REDIRECT_MARK,
   serverFingerprint,
   type DecisionRecord,
@@ -91,14 +92,15 @@ function withVariant(request: Request, v: VariantConfig): Request {
 
 /**
  * Visitante que forja o parâmetro da variante na URL não ganha a variante: o parâmetro some antes da origem.
- * O contador de saltos (`dvr`) também some: é só do sistema, a origem nunca o vê (nem em cache, nem em log).
+ * O contador de saltos (`dvr`) e a visão de teste (`__v`) também somem: são só do sistema, a origem nunca os vê.
  */
 function withoutVariantParam(request: Request, v: VariantConfig | null): Request {
   const u = new URL(request.url);
-  const has = (v !== null && u.searchParams.has(v.param)) || u.searchParams.has(REDIRECT_MARK);
+  const has = (v !== null && u.searchParams.has(v.param)) || u.searchParams.has(REDIRECT_MARK) || u.searchParams.has(PREVIEW_PARAM);
   if (!has) return request;
   if (v) u.searchParams.delete(v.param);
   u.searchParams.delete(REDIRECT_MARK);
+  u.searchParams.delete(PREVIEW_PARAM);
   return new Request(u.toString(), request);
 }
 

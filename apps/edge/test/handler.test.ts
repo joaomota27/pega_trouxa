@@ -430,6 +430,15 @@ describe('edge: variante REDUZIDA', () => {
     expect(rows.filter((x) => x.kind === 'decision').at(-1)).toMatchObject({ action: 'reduced', record: { decision: 'REDUZIDA', origin: 'own', reason: 'rule' } });
   });
 
+  it('__v=2 em host próprio devolve a variante; __v=1 a completa; __v nunca chega na origem', async () => {
+    const { call, upstreamCalls, rows } = setup({ cfg: cfgVar(), upstream: origin });
+    expect(await (await call('https://meusite.com.br/oferta?__v=2')).text()).toBe('VARIANTE');
+    expect(await (await call('https://meusite.com.br/oferta?__v=1')).text()).toBe('COMPLETA');
+    expect(upstreamCalls.length).toBeGreaterThan(0);
+    expect(upstreamCalls.every((u) => !u.includes('__v'))).toBe(true);
+    expect(rows.filter((x) => x.kind === 'decision').map((x) => (x as { record: { reason: string } }).record.reason)).toEqual(['preview', 'preview']);
+  });
+
   it('plataforma de anúncio e crawler de IA nunca recebem variante, mesmo com regra que casa', async () => {
     const { call } = setup({ cfg: cfgVar(), upstream: origin });
     for (let i = 0; i < 3; i++) {

@@ -28,6 +28,7 @@ export default async function LogDetail({ params }: { params: Promise<{ id: stri
         <div className="row" style={{ alignItems: 'center' }}>
           <Badge kind={r.decision}>{DECISION_LABEL[r.decision] ?? r.decision}</Badge>
           <Badge kind={r.policy.action}>robô: {r.policy.action}</Badge>
+          {r.reason === 'preview' && <Badge kind="draft">visão de teste</Badge>}
           <span>{reasonLabel(r.reason)}</span>
           <span className="muted">chance de robô {r.score} · {r.origin === 'own' ? 'seu site' : 'cópia'} · versão no ar {r.configVersion}</span>
         </div>

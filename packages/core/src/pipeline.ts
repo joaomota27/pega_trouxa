@@ -10,7 +10,7 @@ import { LedgerError, type Ledger, type LedgerErrorCode } from './ledger';
 import { deviceOf, normalize } from './normalize';
 import { firstMatchingRule, inScope } from './rule-eval';
 import { classifyOrigin, type TrafficOrigin } from './traffic-origin';
-import { buildRecoveryUrl, buildRedirectUrl, hopsOf, MAX_HOPS } from './params';
+import { buildRecoveryUrl, buildRedirectUrl, hopsOf, MAX_HOPS, previewOf } from './params';
 import { scorePhase1, type SignalName } from './score';
 import type { Decision, Origin, Reason, RequestInput } from './types';
 
@@ -206,6 +206,14 @@ export async function decide(
     // e o preview de plataforma já saiu pela allowlist/ASN antes de chegar aqui).
     // O próprio site nunca leva 429: rateLimitApplied é false em toda decisão own.
     const own = { ...base, ...scored, rateLimitApplied: false, bucket: null, effectivePct: null };
+    // Visão de teste do operador (`?__v=`): só no próprio host, antes das regras. Plataformas e crawlers de IA já saíram acima.
+    const pv = previewOf(base.search);
+    if (pv !== null) {
+      const o = { touch: null, capCount: null } as const;
+      if (pv === 1) return { ...own, decision: 'COMPLETA', reason: 'preview', rule: 'preview:full', obs: o };
+      if (cfg.variant === null) return { ...own, decision: 'COMPLETA', reason: 'variant_unavailable', rule: 'preview:variant_unavailable', obs: o };
+      return { ...own, decision: 'REDUZIDA', reason: 'preview', rule: 'preview:reduced', obs: o };
+    }
     const hit = firstMatchingRule(rules, ruleRow);
     if (!hit) return { ...own, decision: 'COMPLETA', reason: 'own_host', rule: 'own_host', obs: noObs };
     const obs = { touch: null, capCount: null, ruleId: hit.id };

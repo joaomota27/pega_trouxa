@@ -50,7 +50,7 @@ export default async function DomainsPage() {
 
       <div className="card">
         <h2>1. Seus sites</h2>
-        <p className="muted">Cole o <b>link do seu site</b>, do jeito que está no navegador (pode ser com <code>https://</code> e com página no final, ex.: <code>https://meusite.com.br/oferta</code>). O painel pega o endereço sozinho e já vale para o site inteiro e para todos os subdomínios (<code>www.</code>, <code>loja.</code>…). Ao cadastrar, ele também liga o site ao sistema na Cloudflare.</p>
+        <p className="muted">Cole o <b>link do seu site</b>, do jeito que está no navegador (pode ser com <code>https://</code> e com página no final, ex.: <code>https://meusite.com.br/oferta</code>). O painel pega o endereço sozinho e já vale para o site inteiro e para todos os subdomínios (<code>www.</code>, <code>loja.</code>…). Ao cadastrar, ele também liga o site ao sistema na Cloudflare. Os botões <b>Ver como espião</b> e <b>Ver completa</b> abrem o seu site para você conferir o que cada visitante veria (só funcionam em sites que passam pelo edge e depois de publicar).</p>
         {domains.length > 0 && (
           <div className="tablewrap">
             <table>
@@ -64,6 +64,12 @@ export default async function DomainsPage() {
                     {admin && (
                       <td>
                         <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                          {d.enabled && (
+                            <>
+                              <a className="btn small" href={`https://${d.host}/?__v=2`} target="_blank" rel="noopener noreferrer" title="Abre o site como um espião veria: a versão reduzida">Ver como espião</a>
+                              <a className="btn small" href={`https://${d.host}/?__v=1`} target="_blank" rel="noopener noreferrer" title="Abre a página completa, ignorando as regras">Ver completa</a>
+                            </>
+                          )}
                           <ActionForm action={toggleDomainAction}>
                             <input type="hidden" name="host" value={d.host} />
                             <input type="hidden" name="enabled" value={String(!d.enabled)} />

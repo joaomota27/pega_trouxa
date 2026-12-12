@@ -141,3 +141,4 @@ code { font-family: var(--mono); font-size: 12.5px; background: var(--surface-2)
 .todo .why { color: var(--muted); font-size: 13px; }
 .nav a small.sub { display: block; padding: 0; font-size: 11px; text-transform: none; letter-spacing: 0; color: #5c6675; }
 .bigstat b { font-size: 30px; }
+.btn.small { padding: 3px 9px; font-size: 12px; display: inline-block; white-space: nowrap; }

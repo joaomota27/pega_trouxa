@@ -327,6 +327,35 @@ describe('ação REDIRECIONAR', () => {
   });
 });
 
+describe('visão de teste (__v) em host próprio', () => {
+  const V = { param: 'dv', value: 'r' };
+  const own = (path: string, c: ReturnType<typeof cfg>, extra: Parameters<typeof req>[0] = {}) =>
+    decide(req({ host: 'meusite.com.br', path, ...extra }), c, new MemoryLedger());
+  it('__v=2 força REDUZIDA; sem variante cai em COMPLETA (variant_unavailable)', async () => {
+    expect(await own('/?__v=2', cfg({ variant: V }))).toMatchObject({ decision: 'REDUZIDA', reason: 'preview', rule: 'preview:reduced' });
+    expect(await own('/?__v=2', cfg({ variant: null }))).toMatchObject({ decision: 'COMPLETA', reason: 'variant_unavailable' });
+  });
+  it('__v=1 força COMPLETA mesmo com regra que casaria (inclusive REDIRECIONAR)', async () => {
+    const c = cfg({ variant: V, rules: [{ ...rule('r', ANY_HOST, 'REDIRECIONAR'), target: 'https://b.example/x' }] });
+    expect((await own('/', c)).decision).toBe('ENCAMINHAR');
+    expect(await own('/?__v=1', c)).toMatchObject({ decision: 'COMPLETA', reason: 'preview', location: null });
+  });
+  it('só 1 e 2 valem; outro valor segue o fluxo normal', async () => {
+    for (const v of ['3', '', 'x', '01']) expect((await own(`/?__v=${v}`, cfg({ variant: V }))).reason).toBe('own_host');
+  });
+  it('em clone não faz nada: __v=2 não vira REDUZIDA', async () => {
+    const r = await decide(req({ path: '/?__v=2' }), cfg({ variant: V }), new MemoryLedger());
+    expect(r.reason).not.toBe('preview');
+  });
+  it('plataforma de anúncio e crawler de IA não mudam com __v', async () => {
+    const fb = await own('/?__v=2', cfg({ variant: V }), { headers: { 'user-agent': 'facebookexternalhit/1.1' } });
+    expect(fb.reason).not.toBe('preview');
+    expect(fb.decision).toBe('COMPLETA');
+    const ai = await own('/?__v=2', cfg({ variant: V }), { headers: { 'user-agent': 'Mozilla/5.0 (compatible; GPTBot/1.1)' } });
+    expect(ai.reason).toBe('ai_policy');
+  });
+});
+
 describe('escopo por caminho (scope)', () => {
   const sc = (scope: string | undefined, action: Rule['action'] = 'COMPLETA'): Rule => ({ ...rule('e', ANY_HOST, action), ...(scope ? { scope } : {}) });
   const on = async (scope: string | undefined, path: string) =>

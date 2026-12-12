@@ -61,7 +61,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
               {rows.map((r) => (
                 <tr key={`${r.request_id}`}>
                   <td className="mono">{fmtDate(r.ts)}</td>
-                  <td><Badge kind={r.decision}>{DECISION_LABEL[r.decision] ?? r.decision}</Badge></td>
+                  <td><Badge kind={r.decision}>{DECISION_LABEL[r.decision] ?? r.decision}</Badge>{r.reason === 'preview' && <> <Badge kind="draft">visão de teste</Badge></>}</td>
                   <td><Badge kind={r.action}>{EDGE_ACTION_LABEL[r.action] ?? r.action}</Badge></td>
                   <td className="mono">{r.host}<span className="muted">{r.path}</span></td>
                   <td className="mono">{r.country ?? '—'} · {r.asn ?? '—'}</td>

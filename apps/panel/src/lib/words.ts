@@ -107,6 +107,7 @@ const REASON_LABEL: Record<string, string> = {
   ledger_error: 'Falha na memória de visitantes (Upstash): página completa por segurança',
   no_destination: 'Sem página de recuperação configurada',
   variant_unavailable: 'Sem versão reduzida: página completa',
+  preview: 'Visão de teste sua (?__v=): ignorou as regras',
   none: 'Nenhum motivo especial',
 };
 export const reasonLabel = (r: string | null | undefined): string => (r ? (REASON_LABEL[r] ?? r) : '—');

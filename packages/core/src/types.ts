@@ -24,7 +24,9 @@ export type Reason =
   /** decidido por uma regra ativa do snapshot */
   | 'rule'
   /** regra pediu REDUZIDA mas não há variante configurada: abre para COMPLETA */
-  | 'variant_unavailable';
+  | 'variant_unavailable'
+  /** visão de teste do operador (`?__v=1|2`) em host próprio */
+  | 'preview';
 
 export interface RequestInput {
   requestId: string;
