@@ -2,7 +2,9 @@
 
 import { addDomain, removeDomain, setDomainEnabled, updateSettings } from '@desvio/db';
 import { revalidatePath } from 'next/cache';
+import { ensureRoute, removeRoute } from '@/lib/cf-routes';
 import { sql } from '@/lib/db';
+import { env } from '@/lib/env';
 import { done, fail, messageOf, num, str, type ActionState } from '@/lib/form';
 import { actorOf, requireAdmin } from '@/lib/session';
 
@@ -13,7 +15,12 @@ export async function addDomainAction(_p: ActionState, fd: FormData): Promise<Ac
   try {
     const d = await addDomain(sql(), actorOf(user), str(fd, 'host'), str(fd, 'label') || undefined);
     refresh();
-    return done(`${d.host} adicionado. Publique para o edge reconhecê-lo.`);
+    const target = env.routes();
+    if (!target) return done(`${d.host} adicionado. Sem CF_API_TOKEN: crie a rota na Cloudflare à mão. Publique para o edge reconhecê-lo.`);
+    const route = await ensureRoute(target, d.host);
+    return route.ok
+      ? done(`${d.host} adicionado e ligado ao edge (${route.note}). Publique para o edge reconhecê-lo.`)
+      : fail(`${d.host} foi adicionado, mas a rota NÃO foi criada: ${route.error}. Crie na Cloudflare ou remova e adicione de novo.`);
   } catch (e) {
     return fail(messageOf(e));
   }
@@ -33,9 +40,13 @@ export async function toggleDomainAction(_p: ActionState, fd: FormData): Promise
 export async function removeDomainAction(_p: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireAdmin();
   try {
-    await removeDomain(sql(), actorOf(user), str(fd, 'host'));
+    const host = str(fd, 'host');
+    await removeDomain(sql(), actorOf(user), host);
     refresh();
-    return done('Removido.');
+    const target = env.routes();
+    if (!target) return done('Removido. Sem CF_API_TOKEN: apague a rota na Cloudflare à mão.');
+    const route = await removeRoute(target, host);
+    return route.ok ? done(`Removido (${route.note}).`) : fail(`Removido do painel, mas a rota continua na Cloudflare: ${route.error}`);
   } catch (e) {
     return fail(messageOf(e));
   }

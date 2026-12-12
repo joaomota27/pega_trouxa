@@ -49,7 +49,20 @@ Render > New > Blueprint > escolha este repositório. Preencha as variáveis ped
 `CF_ACCOUNT_ID`, `CF_KV_NAMESPACE_ID`, `CF_API_TOKEN`.
 Depois crie o admin (uma vez), no Shell do serviço: `npm run create-admin -w apps/panel`.
 
-## 5. Limites do plano gratuito (confira os valores atuais)
+## 5. Ligar domínios ao edge (pelo painel, sem Claude)
+
+Painel > Domínios > Adicionar. O painel grava o domínio e cria sozinho a rota `dominio/*` → Worker
+`desvio-edge` pela API da Cloudflare. Remover o domínio apaga a rota (só a que aponta para o nosso Worker).
+Depois de adicionar, clique em Publicar para o edge reconhecer o domínio.
+
+Requisitos:
+- o domínio (ou o domínio pai, no caso de subdomínio) está na sua conta Cloudflare, com proxy ligado (nuvem laranja);
+- `CF_API_TOKEN` no painel (Render) com **Zone: Read** e **Workers Routes: Edit**, além das permissões do passo 2;
+- deixe `ORIGIN_URL` vazio: o edge repassa a visita para a origem do próprio domínio.
+
+Se o token faltar permissão ou o domínio não estiver na conta, o painel avisa e o domínio fica salvo sem rota.
+
+## 6. Limites do plano gratuito (confira os valores atuais)
 
 - Worker free tem teto diário de requisições; passou, o edge para de decidir.
 - Render free dorme quando ocioso: o primeiro acesso ao painel demora.
@@ -59,4 +72,5 @@ Depois crie o admin (uma vez), no Shell do serviço: `npm run create-admin -w ap
 
 Nada disto rodou em conta real. O workflow e o `render.yaml` não foram executados;
 só o gate local (typecheck, testes, e2e) e `wrangler deploy --dry-run`.
+A criação de rotas pelo painel foi testada só com uma Cloudflare falsa nos testes (`apps/panel/test/cf-routes.test.ts`).
 O primeiro deploy deve achar ajustes.

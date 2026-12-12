@@ -23,6 +23,12 @@ export const env = {
     if (!accountId || !namespaceId || !token) return null;
     return { accountId, namespaceId, token, key: process.env['KV_CONFIG_KEY'] ?? 'config' };
   },
+  /** Rotas do edge nos domínios (opcional: sem token, o painel só grava o domínio no banco) */
+  routes: (): { token: string; script: string } | null => {
+    const token = process.env['CF_API_TOKEN'];
+    if (!token) return null;
+    return { token, script: process.env['EDGE_SCRIPT_NAME'] ?? 'desvio-edge' };
+  },
   /** token compartilhado com o consumidor da fila do edge (>= 32 caracteres). Ausente = ingestão desligada */
   ingestToken: (): string | null => {
     const t = process.env['INGEST_TOKEN'];
