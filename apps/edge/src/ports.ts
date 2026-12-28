@@ -1,4 +1,5 @@
 import type { DesvioConfig, EdgeLogRow, EnforcedAction, Ledger } from '@desvio/core';
+import type { ClickRow } from './cloak';
 
 export type { Ledger };
 
@@ -9,9 +10,11 @@ export interface ConfigSource {
 
 export type { EnforcedAction };
 export type LogRow = EdgeLogRow;
+/** O que trafega na LOG_QUEUE: decisão, beacon e clique. */
+export type EdgeRow = LogRow | ClickRow;
 
 export interface LogSink {
-  write(row: LogRow): Promise<void>;
+  write(row: EdgeRow): Promise<void>;
 }
 
 export interface Ctx {
