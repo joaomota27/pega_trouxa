@@ -12,6 +12,7 @@ import {
   type DesvioConfig,
   type RequestInput,
 } from '@desvio/core';
+import { handleCloneBeacon, handleGo, handleHostClone, type CloneDeps } from './cloak';
 import type { ConfigSource, Ctx, EnforcedAction, Ledger, LogSink } from './ports';
 import type { Upstream } from './upstream';
 
@@ -20,6 +21,7 @@ export interface Deps {
   ledger: Ledger;
   sink: LogSink;
   upstream: Upstream;
+  clone: CloneDeps;
   now: () => number;
   newId: () => string;
   /** erro inesperado no pipeline (bug): o edge abre para a origem, mas o erro aparece aqui */
@@ -97,8 +99,8 @@ function withoutInternalParams(request: Request): Request {
 
 const noContent = (): Response => new Response(null, { status: 204 });
 
+/** POST /o — beacon do snippet de recuperação (modelo antigo, por host). Terminal: sempre 204. */
 async function handleBeacon(request: Request, url: URL, cfg: DesvioConfig | null, d: Deps, ctx: Ctx) {
-  // POST /o é terminal: fora do pipeline, sempre 204, nada vaza do resultado.
   if (!cfg) return noContent();
   const len = Number(request.headers.get('content-length') ?? 0);
   if (len > 4096) return noContent();
@@ -179,15 +181,31 @@ async function enforce(
 export function createHandler(d: Deps) {
   return async (request: Request, ctx: Ctx): Promise<Response> => {
     const url = new URL(request.url);
+
+    // Beacon do guard de clone. Antes de tudo: o guard roda em página de terceiro, sem config global.
+    if (request.method === 'POST' && url.pathname === '/g') {
+      return handleCloneBeacon(request, d.clone);
+    }
+
     const cfg = await d.config.get();
 
     if (request.method === 'POST' && url.pathname === '/o') {
       return handleBeacon(request, url, cfg, d, ctx);
     }
+
+    // Link do anúncio. Não depende da config global: a campanha vem da própria chave do KV.
+    if (url.pathname.startsWith('/go/')) {
+      return handleGo(request, url, d.clone, ctx);
+    }
+
     // Sem config válida o edge é transparente: nunca redireciona às cegas.
     if (!cfg) return d.upstream(request);
-    // Host de página segura: serve a página do host e NÃO decide nada (sem regra, alocação, score, política nem log de decisão).
+    // Host de página segura: serve a página do host e NÃO decide nada.
     if (isSafeHost(cfg, url.hostname)) return noStoreHtml(await d.upstream(withoutInternalParams(request)));
+
+    // Clone que ainda aponta o DNS para cá: só navegação, senão os assets do clone quebram.
+    const cloned = await handleHostClone(request, url, d.clone, cfg.ownHosts, ctx);
+    if (cloned) return cloned;
 
     const input = toInput(request, url, d);
     let rec: DecisionRecord;
