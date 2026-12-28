@@ -51,7 +51,7 @@ const clampPct = (v: unknown, fallback: number): number =>
 
 /**
  * Valida o snapshot da campanha vindo do KV (chave `c:<slug>`). Lança ConfigError no que não pode
- * passar em silêncio (URL, slug, status); campo opcional torto cai no padrão. null = snapshot inútil,
+ * passar em silêncio (URL, slug, segredo); campo opcional torto cai no padrão. null = snapshot inútil,
  * o edge então redireciona para o fallback em vez de decidir às cegas.
  */
 export function parseCampaign(raw: unknown): Campaign | null {
