@@ -1,4 +1,12 @@
-import type { CloneGuard } from './cloak-config';
+export interface CloneGuard {
+  mode: 'off' | 'beacon' | 'redirect';
+  target: 'backend' | 'safe' | 'url';
+  url?: string;
+  pct: number;
+  firstHit: boolean;
+  hourlyCap: number;
+  paused: boolean;
+}
 
 export interface CloneCtx {
   /** host que serviu a página */
@@ -11,7 +19,7 @@ export interface CloneCtx {
   dvr: number;
   /** 0-99, sorteado pelo chamador para o replay ser fiel */
   rnd: number;
-  /** redirecionamentos já feitos nesta hora para este par campanha+host */
+  /** beacons já contados nesta hora para este par campanha+host, incluindo este */
   capCount: number;
 }
 
@@ -34,6 +42,7 @@ export const MAX_CLONE_HOPS = 2;
 /**
  * Decisão pura do guard de clone. Só é chamada quando a página está servida de um host que não é seu.
  * O teto é por par campanha+host: um clone faminto não come a cota dos outros.
+ * `capCount` já conta a requisição atual, então o limiar é estrito (>).
  */
 export function decideCloneGuard(
   ctx: CloneCtx,
@@ -48,7 +57,7 @@ export function decideCloneGuard(
   if (!hasTarget) return { action: 'stay', code: 'no_target' };
   if (!ctx.returning && !guard.firstHit) return { action: 'stay', code: 'first_hit_hold' };
   if (ctx.rnd >= guard.pct) return { action: 'stay', code: 'bucket_out' };
-  if (ctx.capCount >= guard.hourlyCap) return { action: 'stay', code: 'hourly_cap' };
+  if (ctx.capCount > guard.hourlyCap) return { action: 'stay', code: 'hourly_cap' };
   return { action: 'redirect', code: 'hit' };
 }
 
