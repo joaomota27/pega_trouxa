@@ -4,9 +4,6 @@ import {
   decideCloak,
   decideCloneGuard,
   makeRcid,
-  normalize,
-  parseCampaign,
-  rcidFromSearch,
   type Campaign,
   type CloneGuard,
 } from '@desvio/core';
@@ -43,6 +40,7 @@ export interface CloneDeps {
   campaigns: CampaignSource;
   ledger: Ledger;
   clicks: ClickSink;
+  /** destino do link quando o snapshot da campanha sumiu: nunca 404 no anúncio */
   fallbackUrl: string;
   now: () => number;
   newId: () => string;
@@ -58,15 +56,22 @@ async function sign(secret: string, campaignId: string, rcid: string, ts: number
 }
 
 /** Destino do 302: parâmetros de campanha + rcid + contador de saltos, nunca os internos. */
-function target(go: string, search: string, rcid: string): string {
+function withAttribution(go: string, search: string, rcid: string): string {
   const out = new URL(buildRecoveryUrl(go, search, rcid));
   out.searchParams.delete('__v');
   out.searchParams.delete('__t');
   return out.toString();
 }
 
+interface Cf {
+  country?: string;
+  asn?: number;
+  asOrganization?: string;
+  timezone?: string;
+}
+
 function clientFp(request: Request): string {
-  const cf = (request as unknown as { cf?: { timezone?: string } }).cf;
+  const cf = (request as unknown as { cf?: Cf }).cf;
   return cloneFp({
     ua: request.headers.get('user-agent') ?? '',
     lang: request.headers.get('accept-language') ?? '',
@@ -75,7 +80,10 @@ function clientFp(request: Request): string {
   });
 }
 
-/** POST /o — beacon do guard instalado na página do clone. Sempre 204, menos no redirect. */
+/**
+ * POST /g — beacon do guard instalado na página do clone.
+ * Sempre 204, menos quando há redirect (200 com { go }). O snippet só navega se receber `go`.
+ */
 export async function handleCloneBeacon(request: Request, d: CloneDeps): Promise<Response> {
   const noContent = new Response(null, { status: 204 });
   if (Number(request.headers.get('content-length') ?? 0) > 4096) return noContent;
@@ -89,17 +97,16 @@ export async function handleCloneBeacon(request: Request, d: CloneDeps): Promise
   if (!campaign) return noContent;
 
   const guard: CloneGuard = campaign.cloneGuard;
-  const cf = (request as unknown as { cf?: { country?: string; asn?: number; asOrganization?: string } }).cf;
-  const ip = request.headers.get('cf-connecting-ip') ?? '0.0.0.0';
+  const cf = (request as unknown as { cf?: Cf }).cf;
   const fp = clientFp(request);
   const dvr = Number.isInteger(body.dvr) ? (body.dvr as number) : 0;
 
-  // Retorno = a primeira vez que este fp aparece neste host. SET NX com 24 h.
-  const returning = (await d.ledger.set(`cl:${campaign.id}:${fp}:${body.host}`, '1', 86400)) === 'new';
+  // Retorno = a primeira vez que este fp aparece neste host. O próprio touch marca e devolve.
+  const returning = (await d.ledger.touch(`cl:${campaign.id}:${fp}:${body.host}`, 86_400)) === 'returning';
 
+  // Conta todo beacon, não só o redirect: o teto fica conservador de propósito.
   const hour = Math.floor(d.now() / 3_600_000);
-  const capKey = `clcap:${campaign.id}:${body.host}:${hour}`;
-  const capCount = await d.ledger.get(capKey);
+  const capCount = await d.ledger.incr(`clcap:${campaign.id}:${body.host}:${hour}`, 7200);
 
   const targetUrl = guard.target === 'url' ? guard.url : guard.target === 'safe' ? campaign.safeUrl : undefined;
   const rnd = Math.floor(Math.random() * 100);
@@ -121,13 +128,11 @@ export async function handleCloneBeacon(request: Request, d: CloneDeps): Promise
       url.searchParams.set('ts', String(ts));
       url.searchParams.set('sig', await sign(campaign.cloneSecret, campaign.id, rcid, ts));
     }
-    const incoming = new URLSearchParams(body.q ?? '');
-    for (const [k, v] of incoming) {
+    for (const [k, v] of new URLSearchParams(body.q ?? '')) {
       if (k !== 'dvr' && k !== '__v' && !url.searchParams.has(k)) url.searchParams.set(k, v);
     }
     url.searchParams.set('dvr', String(dvr + 1));
     go = url.toString();
-    await d.ledger.incr(capKey, 7200);
   }
 
   await d.clicks
@@ -135,8 +140,8 @@ export async function handleCloneBeacon(request: Request, d: CloneDeps): Promise
       kind: 'click',
       campaignId: campaign.id,
       ts: d.now(),
-      verdict: decision.action === 'redirect' ? 'offer' : 'safe',
-      delivered: go ? 'offer' : 'stay',
+      verdict: 'safe',
+      delivered: go ? 'offer' : 'safe',
       code: `clone_${decision.code}`,
       shadow: false,
       test: false,
@@ -160,10 +165,9 @@ export async function handleGo(request: Request, url: URL, d: CloneDeps, ctx: Ct
   if (!m?.[1]) return new Response('not found', { status: 404 });
 
   const campaign = await d.campaigns.get(m[1]);
-  // Snapshot ausente: nunca 404 no link do anúncio.
   if (!campaign) return Response.redirect(d.fallbackUrl, 302);
 
-  const cf = (request as unknown as { cf?: { country?: string; asn?: number; asOrganization?: string } }).cf;
+  const cf = (request as unknown as { cf?: Cf }).cf;
   const input = {
     ip: request.headers.get('cf-connecting-ip') ?? '0.0.0.0',
     headers: Object.fromEntries(request.headers) as Record<string, string>,
@@ -172,10 +176,8 @@ export async function handleGo(request: Request, url: URL, d: CloneDeps, ctx: Ct
   };
 
   const r = decideCloak(input, campaign);
-  const toSafe = r.delivered === 'SAFE';
-  const base = toSafe ? campaign.safeUrl : campaign.offerUrl;
+  const base = r.delivered === 'SAFE' ? campaign.safeUrl : campaign.offerUrl;
   const rcid = makeRcid(d.now(), d.newId());
-  const location = target(base, url.search, rcid);
 
   ctx.waitUntil(
     d.clicks
@@ -203,20 +205,29 @@ export async function handleGo(request: Request, url: URL, d: CloneDeps, ctx: Ct
   return new Response(null, {
     status: 302,
     headers: {
-      location,
+      location: withAttribution(base, url.search, rcid),
       'cache-control': 'private, max-age=0, must-revalidate',
-      // sem vary, CDN cacheia a resposta e serve a oferta ao revisor
+      // sem vary, CDN cacheia e serve a oferta ao revisor
       vary: 'user-agent, sec-ch-ua, sec-ch-ua-mobile, sec-ch-ua-platform, referer',
       'x-cloak': r.code,
     },
   });
 }
 
-/** Host estranho em requisição de navegação = página servida de um clone que ainda aponta o DNS para cá. */
-export async function handleHostClone(request: Request, url: URL, d: CloneDeps, ownHosts: readonly string[]): Promise<Response | null> {
+/**
+ * Clone que ainda aponta o DNS para cá: host estranho em requisição de navegação.
+ * Sem o filtro de `navigate`, o edge mandaria /assets/app.js do clone para o backend e a página quebra.
+ */
+export async function handleHostClone(
+  request: Request,
+  url: URL,
+  d: CloneDeps,
+  ownHosts: readonly string[],
+  ctx: Ctx,
+): Promise<Response | null> {
   if (request.headers.get('sec-fetch-mode') !== 'navigate') return null;
-  if (ownHosts.some((h) => url.hostname === h || url.hostname.endsWith(`.${h}`))) return null;
-  const m = GO.exec(url.pathname);
-  if (!m?.[1]) return null;
-  return handleGo(request, url, d, { waitUntil: (p) => void p });
+  if (!GO.test(url.pathname)) return null;
+  const host = url.hostname;
+  if (ownHosts.some((h) => host === h || host.endsWith(`.${h}`))) return null;
+  return handleGo(request, url, d, ctx);
 }
