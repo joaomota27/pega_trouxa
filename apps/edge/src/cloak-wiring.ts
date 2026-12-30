@@ -7,6 +7,7 @@ export interface Wiring {
   ledger: Ledger;
   now: () => number;
   newId: () => string;
+  clicks: ClickSink;
 }
 
 /**
