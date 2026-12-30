@@ -9,12 +9,13 @@ export interface ConfigSource {
 }
 
 export type { EnforcedAction };
+/** Nome histórico, mantido: o handler e os testes importam `LogRow`. */
 export type LogRow = EdgeLogRow;
 /** O que trafega na LOG_QUEUE: decisão, beacon e clique. */
 export type EdgeRow = LogRow | ClickRow;
 
 export interface LogSink {
-  write(row: EdgeRow): Promise<void>;
+  write(row: LogRow): Promise<void>;
 }
 
 export interface Ctx {
