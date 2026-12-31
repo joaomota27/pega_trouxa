@@ -40,6 +40,14 @@ function setup(opts: { cfg?: DesvioConfig | null; ledger?: Ledger; upstream?: (r
       upstreamCalls.push(req.url);
       return Promise.resolve(opts.upstream ? opts.upstream(req) : new Response('PAGE', { status: 200 }));
     },
+    clone: {
+      campaigns: { get: () => Promise.resolve(null) },
+      ledger: opts.ledger ?? new MemoryLedger(),
+      clicks: { write: (r) => (rows.push(r as never), Promise.resolve()) },
+      fallbackUrl: 'https://fallback.example/',
+      now: () => Date.UTC(2026, 11, 6, 12, 0, 0),
+      newId: () => 'cid',
+    },
     now: () => Date.UTC(2026, 11, 6, 12, 0, n++),
     newId: () => `id${n}`,
   };
