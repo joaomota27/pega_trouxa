@@ -45,4 +45,116 @@ export async function buildConfig(q: Sql): Promise<DesvioConfig> {
 
 /**
  * Grava o snapshot imutável e o marca como ativo (um só). Mesma versão já ativa = nada a
- * fazer, sem auditor
+ * fazer, sem auditoria. Quem empurra o `body` para o KV do edge é o chamador.
+ */
+export function publishConfig(q: Sql, actor: Actor): Promise<{ cfg: DesvioConfig; changed: boolean }> {
+  return q.tx(async (t) => {
+    const cfg = await buildConfig(t);
+    const [active] = await t.query<{ version: string }>('select version from config_snapshots where active');
+    if (active?.version === cfg.version) return { cfg, changed: false };
+    await t.query(
+      'insert into config_snapshots (version, body, created_by) values ($1, $2::jsonb, $3) on conflict (version) do nothing',
+      [cfg.version, json(cfg), actor.id],
+    );
+    await t.query('update config_snapshots set active = false where active');
+    await t.query('update config_snapshots set active = true where version = $1', [cfg.version]);
+    await recordAudit(t, {
+      actor,
+      entity: 'config',
+      entityId: cfg.version,
+      action: 'publish',
+      before: { version: active?.version ?? null },
+      after: { version: cfg.version },
+    });
+    return { cfg, changed: true };
+  });
+}
+
+export async function activeSnapshot(q: Sql): Promise<DesvioConfig | null> {
+  const [row] = await q.query<{ body: DesvioConfig }>('select body from config_snapshots where active');
+  return row?.body ?? null;
+}
+
+export interface RuleDiscards {
+  version: string | null;
+  /** regras no snapshot ativo */
+  total: number;
+  /** regras que o parser do edge aceita ao carregar esse snapshot */
+  loaded: number;
+  /** uma mensagem por regra descartada (ou erro que derrubou a config inteira) */
+  discarded: string[];
+}
+
+/**
+ * O que o parser do edge faria com o snapshot ATIVO: as regras que ele carrega e as que descarta, com
+ * o motivo. É o mesmo `parseConfig` do edge sobre o corpo publicado: mostra o efeito de um parser
+ * mais novo que o snapshot (ex.: campo removido da lista), mas NÃO confirma o que um edge real carregou.
+ */
+export async function ruleDiscards(q: Sql): Promise<RuleDiscards> {
+  const body = await activeSnapshot(q);
+  if (!body) return { version: null, total: 0, loaded: 0, discarded: [] };
+  const discarded: string[] = [];
+  const rawRules = (body as unknown as { rules?: unknown }).rules;
+  const total = Array.isArray(rawRules) ? rawRules.length : 0;
+  try {
+    const cfg = parseConfig(body, (m) => discarded.push(m));
+    if (!cfg) return { version: body.version, total, loaded: 0, discarded: ['a config inteira é inválida: o edge só repassa para a origem'] };
+    return { version: body.version, total, loaded: cfg.rules.length, discarded };
+  } catch (e) {
+    return { version: body.version, total, loaded: 0, discarded: [`a config inteira falha ao carregar: ${e instanceof Error ? e.message : String(e)}`] };
+  }
+}
+
+/** Reset de buckets = epoch + 1. Redistribui todos os fingerprints; audita como reset_buckets. */
+export function resetBuckets(q: Sql, actor: Actor): Promise<number> {
+  return q.tx(async (t) => {
+    const cur = (await getSettings(t))['allocation'] as { epoch?: number } | undefined;
+    const epoch = (cur?.epoch ?? 1) + 1;
+    await updateAllocation(t, actor, { epoch }, { action: 'reset_buckets' });
+    return epoch;
+  });
+}
+
+export async function getSnapshot(q: Sql, version: string): Promise<DesvioConfig | null> {
+  const [row] = await q.query<{ body: DesvioConfig }>('select body from config_snapshots where version = $1', [version]);
+  return row?.body ?? null;
+}
+
+/**
+ * Alterações ainda não publicadas: a config que seria publicada agora contra a ativa.
+ * `error` traz o motivo quando ela nem constrói (ex.: sem domínio).
+ */
+export async function pendingChanges(
+  q: Sql,
+): Promise<{ pending: boolean; diff: DiffEntry[]; activeVersion: string | null; nextVersion: string | null; error: string | null }> {
+  // Em paralelo: buildConfig pode lançar, então o snapshot ativo é lido antes e fora do try.
+  const activeP = activeSnapshot(q);
+  const nextP = buildConfig(q).then(
+    (c) => ({ c }),
+    (e: unknown) => ({ e }),
+  );
+  const active = await activeP;
+  try {
+    const r = await nextP;
+    if ('e' in r) throw r.e;
+    const next = r.c;
+    const strip = (c: DesvioConfig | null) => (c ? { ...c, version: undefined } : {});
+    return {
+      pending: active?.version !== next.version,
+      diff: jsonDiff(strip(active), strip(next)),
+      activeVersion: active?.version ?? null,
+      nextVersion: next.version,
+      error: null,
+    };
+  } catch (e) {
+    return { pending: false, diff: [], activeVersion: active?.version ?? null, nextVersion: null, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/**
+ * Corpos de campanha da conta para empurrar ao KV (chave `c:<slug>`). Separado do snapshot global:
+ * campanha se publica sozinha, sem esperar config.
+ */
+export async function publishCampaigns(q: Sql, accountId: string): Promise<CampaignBody[]> {
+  return campaignBodies(q, accountId);
+}
