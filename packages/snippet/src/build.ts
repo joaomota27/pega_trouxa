@@ -7,11 +7,8 @@ export const MAX_BYTES = 1250;
 export interface SnippetOptions {
   /** https://edge.exemplo.com (origem absoluta; relativa resolveria contra o clone) */
   edge: string;
-  /** https://meusite.com.br/lp (sem query nem hash) */
-  go: string;
-  pct: number;
-  /** alocação pausada: o código gerado não redireciona (códigos já instalados continuam como foram gerados) */
-  paused?: boolean;
+  /** slug da campanha */
+  camp: string;
   v: number;
   /** hostnames próprios; subdomínios são cobertos pelo sufixo */
   ownHosts: string[];
@@ -28,9 +25,7 @@ function assertOptions(o: SnippetOptions): void {
   if (edge.protocol !== 'https:' || edge.pathname !== '/' || edge.search || edge.hash || o.edge.endsWith('/')) {
     throw new Error('edge: use https://host sem barra final, caminho ou query');
   }
-  const go = new URL(o.go);
-  if (go.protocol !== 'https:' || go.search || go.hash) throw new Error('go: https sem query nem hash');
-  if (!Number.isInteger(o.pct) || o.pct < 0 || o.pct > 100) throw new Error('pct: inteiro 0-100');
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(o.camp)) throw new Error('camp: slug inválido');
   if (!Number.isInteger(o.v) || o.v < 1) throw new Error('v: inteiro >= 1');
   if (o.ownHosts.length === 0) throw new Error('ownHosts: vazio');
 }
@@ -44,9 +39,7 @@ export function buildSnippet(o: SnippetOptions): SnippetBuild {
     target: 'es2020',
     define: {
       EDGE: JSON.stringify(o.edge),
-      GO: JSON.stringify(o.go),
-      PCT: String(o.pct),
-      PAUSED: o.paused ? '1' : '0',
+      CAMP: JSON.stringify(o.camp),
       V: String(o.v),
       OWN: JSON.stringify(own.join(',')),
     },
