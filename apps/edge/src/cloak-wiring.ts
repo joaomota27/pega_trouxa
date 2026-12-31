@@ -1,5 +1,5 @@
 import { parseCampaign, type Campaign } from '@desvio/core';
-import type { ClickRow, CloneDeps } from './cloak';
+import type { ClickSink, CloneDeps } from './cloak';
 import type { Env } from './env';
 import type { Ledger } from './ports';
 
@@ -7,6 +7,7 @@ export interface Wiring {
   ledger: Ledger;
   now: () => number;
   newId: () => string;
+  /** mesmo sink do handler: clique e decisão caem na mesma fila */
   clicks: ClickSink;
 }
 
@@ -28,11 +29,7 @@ export function makeCloneDeps(env: Env, w: Wiring): CloneDeps {
       },
     },
     ledger: w.ledger,
-    clicks: {
-      async write(row: ClickRow): Promise<void> {
-        await env.LOG_QUEUE.send(row);
-      },
-    },
+    clicks: w.clicks,
     fallbackUrl: env.FALLBACK_URL ?? 'https://example.invalid/',
     now: w.now,
     newId: w.newId,
