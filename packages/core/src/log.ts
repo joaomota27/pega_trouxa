@@ -31,7 +31,29 @@ export type EdgeLogRow =
       /** `d` reportado bate com allocation.globalPct da config (o PCT do snippet)? */
       consistent: boolean | null;
       configVersion: string;
+    }
+  | {
+      /** clique no link do anúncio, decidido pelo cloaker (/go/:slug) ou pelo guard de clone (/g) */
+      kind: 'click';
+      campaignId: string;
+      ts: number;
+      verdict: 'offer' | 'safe';
+      delivered: 'offer' | 'safe';
+      code: string;
+      shadow: boolean;
+      test: boolean;
+      country: string | null;
+      asn: number | null;
+      asOrg: string | null;
+      ua: string | null;
+      referer: string | null;
+      search: string;
+      fp: string;
+      rcid: string | null;
     };
+
+/** O clique isolado, para quem só trafega esse tipo. */
+export type ClickRow = Extract<EdgeLogRow, { kind: 'click' }>;
 
 // ── Validação de linhas vindas da rede (fila → ingestão) ────────────────────────────────────
 
@@ -82,6 +104,18 @@ function beaconRowError(r: Record<string, unknown>): string | null {
   return null;
 }
 
+function clickRowError(r: Record<string, unknown>): string | null {
+  if (!isStr(r['campaignId']) || !isNum(r['ts']) || !isStr(r['fp']) || !isStr(r['code'])) return 'click: campos básicos inválidos';
+  if (r['verdict'] !== 'offer' && r['verdict'] !== 'safe') return 'click: verdict inválido';
+  if (r['delivered'] !== 'offer' && r['delivered'] !== 'safe') return 'click: delivered inválido';
+  if (typeof r['shadow'] !== 'boolean' || typeof r['test'] !== 'boolean') return 'click: shadow/test inválidos';
+  if (!isNullableStr(r['country']) || !isNullableNum(r['asn']) || !isNullableStr(r['asOrg'])) return 'click: country/asn/asOrg inválidos';
+  if (!isNullableStr(r['ua']) || !isNullableStr(r['referer']) || !isStr(r['search'])) return 'click: ua/referer/search inválidos';
+  if (!isNullableStr(r['rcid'])) return 'click: rcid inválido';
+  if (r['rcid'] !== null && !(typeof r['rcid'] === 'string' && RCID_RE.test(r['rcid']))) return 'click: rcid fora do formato';
+  return null;
+}
+
 export type ParsedLogRows = { ok: true; rows: EdgeLogRow[] } | { ok: false; error: string };
 
 /**
@@ -94,7 +128,9 @@ export function parseEdgeLogRows(raw: unknown, max = 100): ParsedLogRows {
   if (raw.length > max) return { ok: false, error: `no máximo ${max} linhas por lote` };
   for (const [i, r] of raw.entries()) {
     if (!isObj(r)) return { ok: false, error: `linha ${i}: objeto esperado` };
-    const err = r['kind'] === 'decision' ? decisionRowError(r) : r['kind'] === 'beacon' ? beaconRowError(r) : 'kind desconhecido';
+    const kind = r['kind'];
+    const err =
+      kind === 'decision' ? decisionRowError(r) : kind === 'beacon' ? beaconRowError(r) : kind === 'click' ? clickRowError(r) : 'kind desconhecido';
     if (err) return { ok: false, error: `linha ${i}: ${err}` };
   }
   return { ok: true, rows: raw as EdgeLogRow[] };
