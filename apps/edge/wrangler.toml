@@ -25,5 +25,7 @@ max_retries = 5
 # INGEST_URL = "https://painel.meusite.com.br/api/ingest"
 # Opcional: origem para onde o edge faz proxy. Sem isso, passa a requisição adiante.
 # ORIGIN_URL = "https://origem.meusite.com.br"
+# Destino do /go quando a campanha não existe no KV. Precisa ser absoluto. Descomente e ajuste.
+# FALLBACK_URL = "https://seu-dominio.com/pagina-segura"
 
 # Secrets (wrangler secret put): UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN, INGEST_TOKEN
