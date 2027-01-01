@@ -35,7 +35,7 @@ const count = async (sql: string): Promise<number> => Number((await h.q.query<{ 
 
 async function sessionFor(email: string, role: 'admin' | 'viewer', mfa = true): Promise<string> {
   const [u] = await h.q.query<{ id: string }>(
-    `insert into users (email, password_hash, role) values ($1, 'x', $2) on conflict ((lower(email))) do update set role = excluded.role returning id`,
+    `insert into users (email, password_hash, role, account_id) values ($1, 'x', $2, (select id from accounts order by created_at limit 1)) on conflict ((lower(email))) do update set role = excluded.role returning id`,
     [email, role],
   );
   const token = randomBytes(24).toString('base64url');

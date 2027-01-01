@@ -13,7 +13,7 @@ let q: Sql;
 let boss: { id: string; actor: Actor };
 
 async function seedAdmin(email: string): Promise<{ id: string; actor: Actor }> {
-  const [u] = await q.query<{ id: string }>(`insert into users (email, password_hash, role) values ($1, 'x', 'admin') returning id`, [email]);
+  const [u] = await q.query<{ id: string }>(`insert into users (email, password_hash, role, account_id) values ($1, 'x', 'admin', (select id from accounts order by created_at limit 1)) returning id`, [email]);
   return { id: u!.id, actor: { id: u!.id, label: email } };
 }
 

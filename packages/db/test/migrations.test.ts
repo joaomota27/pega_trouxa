@@ -29,7 +29,7 @@ describe('migrations', () => {
 
   it('as nove aplicam em ordem, numeração contínua', () => {
     const files = readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort();
-    expect(files.map((f) => f.slice(0, 3))).toEqual(['001', '002', '003', '004', '005', '006', '007', '008', '009', '010', '011', '012', '013', '014', '015', '016', '017']);
+    expect(files.map((f) => f.slice(0, 3))).toEqual(['001', '002', '003', '004', '005', '006', '007', '008', '009', '010', '011', '012', '013', '014', '015', '016', '017', '018', '019']);
     expect(files[0]).toBe('001_retention.sql');
   });
 
@@ -155,10 +155,10 @@ describe('constraints de integridade', () => {
 
   it('users: e-mail único sem diferenciar caixa; 2FA ligado exige segredo', async () => {
     const db = await fresh();
-    await db.exec(`insert into users (email, password_hash, role) values ('A@x.com', 'h', 'admin')`);
-    await expect(db.exec(`insert into users (email, password_hash, role) values ('a@X.com', 'h', 'viewer')`)).rejects.toThrow();
+    await db.exec(`insert into users (email, password_hash, role, account_id) values ('A@x.com', 'h', 'admin', (select id from accounts order by created_at limit 1))`);
+    await expect(db.exec(`insert into users (email, password_hash, role, account_id) values ('a@X.com', 'h', 'viewer', (select id from accounts order by created_at limit 1))`)).rejects.toThrow();
     await expect(
-      db.exec(`insert into users (email, password_hash, role, totp_enabled) values ('b@x.com', 'h', 'admin', true)`),
+      db.exec(`insert into users (email, password_hash, role, totp_enabled, account_id) values ('b@x.com', 'h', 'admin', true, (select id from accounts order by created_at limit 1))`),
     ).rejects.toThrow();
   });
 

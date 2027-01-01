@@ -19,7 +19,7 @@ export function makeCloneDeps(env: Env, w: Wiring): CloneDeps {
   return {
     campaigns: {
       async get(slug: string): Promise<Campaign | null> {
-        const raw = await env.CONFIG.get(`c:${slug}`, 'json');
+        const raw = env.CONFIG ? await env.CONFIG.get(`c:${slug}`, 'json') : null;
         if (raw === null) return null;
         try {
           return parseCampaign(raw);

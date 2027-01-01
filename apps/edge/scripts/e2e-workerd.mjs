@@ -53,9 +53,15 @@ const readBody = (req) => new Promise((res) => { let s = ''; req.on('data', (c) 
 
 const upstash = http.createServer(async (req, res) => {
   if (req.headers.authorization !== `Bearer ${TOKEN}`) { res.writeHead(401).end(); return; }
-  const cmds = JSON.parse(await readBody(req));
   res.writeHead(200, { 'content-type': 'application/json' });
-  res.end(JSON.stringify(cmds.map((c) => ({ result: run(c) }))));
+  // Dois formatos do Upstash REST: pipeline (POST / com lista de comandos) e por caminho (/SET/chave/valor/...).
+  if (req.method === 'POST') {
+    const cmds = JSON.parse(await readBody(req));
+    res.end(JSON.stringify(cmds.map((c) => ({ result: run(c) }))));
+    return;
+  }
+  const cmd = new URL(req.url, 'http://u').pathname.split('/').filter(Boolean).map((s) => decodeURIComponent(s));
+  res.end(JSON.stringify({ result: run(cmd) }));
 });
 const originSeen = []; // URLs que a origem recebeu (para provar o que o edge pede e o que NÃO vaza)
 const origin = http.createServer((req, res) => {

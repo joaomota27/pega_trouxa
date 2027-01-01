@@ -182,7 +182,9 @@ describe('guard de clone', () => {
   });
 
   it('teto por hora segura', () => {
-    expect(decideCloneGuard(ctx({ capCount: 200 }), guard, true).code).toBe('hourly_cap');
+    // capCount já inclui a requisição atual: 200 ainda cabe, 201 estoura o teto de 200.
+    expect(decideCloneGuard(ctx({ capCount: 200 }), guard, true).code).toBe('hit');
+    expect(decideCloneGuard(ctx({ capCount: 201 }), guard, true).code).toBe('hourly_cap');
   });
 
   it('dois saltos param o guard', () => {

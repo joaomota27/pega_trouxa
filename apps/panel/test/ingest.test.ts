@@ -51,9 +51,9 @@ describe('POST /api/ingest', () => {
     const batch = await rows();
     const a = await handleIngest(post({ rows: batch }), q, TOKEN);
     expect(a.status).toBe(200);
-    expect(await a.json()).toEqual({ decisions: 3, beacons: 1 });
+    expect(await a.json()).toEqual({ decisions: 3, beacons: 1, clicks: 0 });
     const b = await handleIngest(post({ rows: batch }), q, TOKEN);
-    expect(await b.json()).toEqual({ decisions: 0, beacons: 0 });
+    expect(await b.json()).toEqual({ decisions: 0, beacons: 0, clicks: 0 });
     expect(await q.query('select 1 from decision_log')).toHaveLength(3);
     expect(await q.query('select 1 from beacon_log')).toHaveLength(1);
     const [enc] = await q.query<{ rcid: string; location: string }>(`select rcid, location from decision_log where decision = 'ENCAMINHAR'`);
@@ -61,7 +61,7 @@ describe('POST /api/ingest', () => {
   });
 
   it('lote vazio é aceito; lixo, formato errado e lote grande são 400/413', async () => {
-    expect(await (await handleIngest(post({ rows: [] }), q, TOKEN)).json()).toEqual({ decisions: 0, beacons: 0 });
+    expect(await (await handleIngest(post({ rows: [] }), q, TOKEN)).json()).toEqual({ decisions: 0, beacons: 0, clicks: 0 });
     expect((await handleIngest(post('não é json'), q, TOKEN)).status).toBe(400);
     expect((await handleIngest(post({}), q, TOKEN)).status).toBe(400);
     expect((await handleIngest(post({ rows: 'x' }), q, TOKEN)).status).toBe(400);

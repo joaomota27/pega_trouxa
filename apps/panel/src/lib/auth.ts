@@ -45,7 +45,7 @@ export async function createUser(
   const [dup] = await q.query('select 1 from users where lower(email) = lower($1)', [email]);
   if (dup) throw new AuthError('exists', 'e-mail já cadastrado');
   const [row] = await q.query<SessionUser>(
-    'insert into users (email, password_hash, role) values ($1, $2, $3) returning id, email, role, must_change_password as "mustChangePassword"',
+    'insert into users (email, password_hash, role, account_id) values ($1, $2, $3, (select id from accounts order by created_at limit 1)) returning id, email, role, must_change_password as "mustChangePassword"',
     [email, await hashPassword(u.password), u.role],
   );
   if (!row) throw new Error('insert sem retorno');

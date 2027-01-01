@@ -8,5 +8,6 @@ export * from './settings';
 export * from './domains';
 export * from './rules';
 export * from './publish';
+export * from './campaigns';
 export * from './log';
 export * from './seed';

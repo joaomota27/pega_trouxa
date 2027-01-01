@@ -5,6 +5,7 @@ import {
   decideCloneGuard,
   makeRcid,
   type Campaign,
+  type ClickRow,
   type CloneGuard,
 } from '@desvio/core';
 import type { Ctx, Ledger } from './ports';
@@ -13,24 +14,7 @@ export interface CampaignSource {
   get(slug: string): Promise<Campaign | null>;
 }
 
-export interface ClickRow {
-  kind: 'click';
-  campaignId: string;
-  ts: number;
-  verdict: string;
-  delivered: string;
-  code: string;
-  shadow: boolean;
-  test: boolean;
-  country: string | null;
-  asn: number | null;
-  asOrg: string | null;
-  ua: string | null;
-  referer: string | null;
-  search: string;
-  fp: string;
-  rcid: string | null;
-}
+export type { ClickRow };
 
 export interface ClickSink {
   write(row: ClickRow): Promise<void>;
@@ -168,9 +152,13 @@ export async function handleGo(request: Request, url: URL, d: CloneDeps, ctx: Ct
   if (!campaign) return Response.redirect(d.fallbackUrl, 302);
 
   const cf = (request as unknown as { cf?: Cf }).cf;
+  const headers: Record<string, string> = {};
+  request.headers.forEach((v, k) => {
+    headers[k] = v;
+  });
   const input = {
     ip: request.headers.get('cf-connecting-ip') ?? '0.0.0.0',
-    headers: Object.fromEntries(request.headers) as Record<string, string>,
+    headers,
     ...(cf?.asn !== undefined ? { asn: cf.asn } : {}),
     ...(cf?.country !== undefined ? { country: cf.country } : {}),
   };
@@ -185,8 +173,8 @@ export async function handleGo(request: Request, url: URL, d: CloneDeps, ctx: Ct
         kind: 'click',
         campaignId: campaign.id,
         ts: d.now(),
-        verdict: r.verdict.toLowerCase(),
-        delivered: r.delivered.toLowerCase(),
+        verdict: r.verdict === 'OFFER' ? 'offer' : 'safe',
+        delivered: r.delivered === 'OFFER' ? 'offer' : 'safe',
         code: r.code,
         shadow: r.shadow,
         test: url.searchParams.has('__v'),

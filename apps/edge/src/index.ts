@@ -7,7 +7,7 @@ import type { Env } from './env';
 import type { Ctx } from './ports';
 
 export default {
-  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: Ctx): Promise<Response> {
     const now = () => Date.now();
     const newId = () => crypto.randomUUID();
     const ledger = createLedger(env);
@@ -24,10 +24,11 @@ export default {
       clone: makeCloneDeps(env, { ledger, now, newId, clicks: sink }),
     });
 
-    return handler(request, ctx as unknown as Ctx);
+    return handler(request, ctx);
   },
 
-  async queue(batch: MessageBatch<unknown>, env: Env): Promise<void> {
-    await handleQueue(batch as unknown as QueueBatch, env, (m) => console.error('fila', m));
+  /** Consumidor da fila `desvio-log`: entrega os lotes ao painel (ver consumer.ts). */
+  queue(batch: QueueBatch, env: Env): Promise<void> {
+    return handleQueue(batch, env, (m) => console.error('log_consumer', m));
   },
 };

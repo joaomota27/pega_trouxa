@@ -2,7 +2,7 @@ export * from './types';
 export * from './normalize';
 export * from './fingerprint';
 export * from './allowlist';
-export * from './reviewers';
+export { REVIEWER_UA, isReviewerUa, checkReviewer, type ReviewerHit } from './reviewers';
 export * from './spy-tools';
 export * from './score';
 export * from './ai-policy';

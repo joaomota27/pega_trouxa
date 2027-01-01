@@ -49,7 +49,7 @@ const B3 = { v: 3, host: 'clone.io', b: 31, d: 1, r: 1, tz: 'UTC', sw: 390, rc: 
 describe('ingest de decisões', () => {
   it('grava rcid e location só no ENCAMINHAR; attribution é jsonb com as cinco chaves', async () => {
     const rows = await edgeRows([reqInput({ requestId: 'a', path: DIRTY }), reqInput({ requestId: 'b', ts: T0 + 1000, path: DIRTY })]);
-    expect(await ingest(q, rows)).toEqual({ decisions: 2, beacons: 0 });
+    expect(await ingest(q, rows)).toEqual({ decisions: 2, beacons: 0, clicks: 0 });
     const out = await q.query<{ request_id: string; rcid: string | null; location: string | null; decision: string }>(
       'select request_id, rcid, location, decision from decision_log order by ts',
     );
@@ -62,8 +62,8 @@ describe('ingest de decisões', () => {
 
   it('reentrega da fila não duplica', async () => {
     const rows = await edgeRows([reqInput({ requestId: 'a' }), reqInput({ requestId: 'b', ts: T0 + 1000 })]);
-    expect(await ingest(q, rows)).toEqual({ decisions: 2, beacons: 0 });
-    expect(await ingest(q, rows)).toEqual({ decisions: 0, beacons: 0 });
+    expect(await ingest(q, rows)).toEqual({ decisions: 2, beacons: 0, clicks: 0 });
+    expect(await ingest(q, rows)).toEqual({ decisions: 0, beacons: 0, clicks: 0 });
     expect(await q.query('select 1 from decision_log')).toHaveLength(2);
   });
 
@@ -104,7 +104,7 @@ describe('ingest de beacons', () => {
       beaconRow({ id: 'b2', ts: T0 + 1, body: { ...B3, v: 2, rc: 'rc_forjado1', atr: '?utm_source=fb&email=a%40b.com&cpf=123' } }),
       beaconRow({ id: 'b1', ts: T0 + 2, body: { ...B3, v: 1 } }),
     ];
-    expect(await ingest(q, rows)).toEqual({ decisions: 0, beacons: 3 });
+    expect(await ingest(q, rows)).toEqual({ decisions: 0, beacons: 3, clicks: 0 });
     const out = await q.query<{ request_id: string; ok: boolean; stale: boolean; host: string | null; rc: string | null; atr: Record<string, string>; reason: string | null; v: number | null }>(
       'select request_id, ok, stale, host, rc, atr, reason, v from beacon_log order by ts',
     );
@@ -117,7 +117,7 @@ describe('ingest de beacons', () => {
   it('reentrega do beacon não duplica', async () => {
     const rows = [beaconRow({ id: 'b3', body: B3 })];
     await ingest(q, rows);
-    expect(await ingest(q, rows)).toEqual({ decisions: 0, beacons: 0 });
+    expect(await ingest(q, rows)).toEqual({ decisions: 0, beacons: 0, clicks: 0 });
   });
 });
 

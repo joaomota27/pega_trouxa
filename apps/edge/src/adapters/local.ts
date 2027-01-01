@@ -39,6 +39,7 @@ export function createConfig(env: Env): ConfigSource {
   let cache: { at: number; cfg: DesvioConfig | null } | null = null;
   return {
     async get(): Promise<DesvioConfig | null> {
+      if (!env.CONFIG) return null;
       // 30 s: o snapshot publicado muda por publish explícito, não precisa ir ao KV por requisição.
       if (cache !== null && Date.now() - cache.at < 30_000) return cache.cfg;
       const raw = await env.CONFIG.get('config', 'json');
@@ -57,6 +58,10 @@ export function createConfig(env: Env): ConfigSource {
 export function createSink(env: Env): LogSink {
   return {
     async write(row: EdgeRow): Promise<void> {
+      if (!env.LOG_QUEUE) {
+        console.log(JSON.stringify(row));
+        return;
+      }
       await env.LOG_QUEUE.send(row);
     },
   };

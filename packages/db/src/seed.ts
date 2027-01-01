@@ -14,7 +14,7 @@ export const SEED_EMAIL = 'seed@desvio.local';
  */
 export async function seedDev(q: Sql): Promise<{ actor: Actor; version: string }> {
   await q.query(
-    `insert into users (email, password_hash, role, disabled) values ($1, '!disabled', 'admin', true) on conflict do nothing`,
+    `insert into users (email, password_hash, role, disabled, account_id) values ($1, '!disabled', 'admin', true, (select id from accounts order by created_at limit 1)) on conflict do nothing`,
     [SEED_EMAIL],
   );
   const [u] = await q.query<{ id: string }>('select id from users where lower(email) = lower($1)', [SEED_EMAIL]);

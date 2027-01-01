@@ -1,26 +1,36 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { createCampaign, deleteCampaign, publishCampaigns, setStatus, updateCampaign, type CampaignInput } from '@desvio/db';
-import { currentAccount, currentActor, sql } from '@/lib/db';
+import { createCampaign, deleteCampaign, publishCampaigns, setStatus, updateCampaign, type CampaignInput, type Sql } from '@desvio/db';
+import { sql } from '@/lib/db';
 import { env } from '@/lib/env';
-import { deleteCampaign as kvDelete, pushCampaign } from '@/lib/kv';
+import { deleteCampaign as kvDelete, pushCampaign, type KvTarget } from '@/lib/kv';
+import { actorOf, requireUser } from '@/lib/session';
 
 export interface ActionState {
   error: string | null;
   link: string | null;
 }
 
-function target() {
-  const e = env.cloudflare();
-  return { accountId: e.accountId, namespaceId: e.kvNamespaceId, token: e.apiToken };
+function target(): KvTarget {
+  const k = env.kv();
+  if (!k) throw new Error('KV não configurado no painel (CF_ACCOUNT_ID, CF_KV_NAMESPACE_ID, CF_API_TOKEN)');
+  return k;
+}
+
+/** Conta do usuário logado e o autor para a auditoria. */
+async function who(q: Sql): Promise<{ accountId: string; actor: ReturnType<typeof actorOf> }> {
+  const user = await requireUser();
+  const [row] = await q.query<{ account_id: string }>('select account_id from users where id = $1', [user.id]);
+  if (!row) throw new Error('conta do usuário não encontrada');
+  return { accountId: row.account_id, actor: actorOf(user) };
 }
 
 /** Publica uma campanha no KV. Devolve o link pronto quando o domínio já está verificado. */
 async function publish(id: string): Promise<string | null> {
   const q = sql();
-  const account = await currentAccount();
-  const bodies = await publishCampaigns(q, account.id);
+  const { accountId } = await who(q);
+  const bodies = await publishCampaigns(q, accountId);
   const body = bodies.find((b) => b.id === id);
   if (!body) return null;
   const r = await pushCampaign(target(), body);
@@ -66,8 +76,8 @@ function read(fd: FormData): CampaignInput {
 export async function createAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   try {
     const q = sql();
-    const account = await currentAccount();
-    const id = await createCampaign(q, account.id, await currentActor(), read(fd));
+    const { accountId, actor } = await who(q);
+    const id = await createCampaign(q, accountId, actor, read(fd));
     const link = await publish(id);
     revalidatePath('/cloakers');
     return { error: null, link };
@@ -79,8 +89,8 @@ export async function createAction(_prev: ActionState, fd: FormData): Promise<Ac
 export async function updateAction(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
   try {
     const q = sql();
-    const account = await currentAccount();
-    await updateCampaign(q, account.id, await currentActor(), id, read(fd));
+    const { accountId, actor } = await who(q);
+    await updateCampaign(q, accountId, actor, id, read(fd));
     const link = await publish(id);
     revalidatePath('/cloakers');
     return { error: null, link };
@@ -91,16 +101,16 @@ export async function updateAction(id: string, _prev: ActionState, fd: FormData)
 
 export async function toggleAction(id: string, next: 'active' | 'paused'): Promise<void> {
   const q = sql();
-  const account = await currentAccount();
-  await setStatus(q, account.id, await currentActor(), id, next);
+  const { accountId, actor } = await who(q);
+  await setStatus(q, accountId, actor, id, next);
   await publish(id);
   revalidatePath('/cloakers');
 }
 
 export async function deleteAction(id: string, slug: string): Promise<void> {
   const q = sql();
-  const account = await currentAccount();
-  await deleteCampaign(q, account.id, await currentActor(), id);
+  const { accountId, actor } = await who(q);
+  await deleteCampaign(q, accountId, actor, id);
   await kvDelete(target(), slug);
   revalidatePath('/cloakers');
 }

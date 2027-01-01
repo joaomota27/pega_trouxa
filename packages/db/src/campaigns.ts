@@ -44,6 +44,7 @@ export interface CampaignRow {
   filters: Record<string, unknown>;
   clone_guard: Record<string, unknown>;
   created_at: Date;
+  updated_at: Date;
 }
 
 const PLATFORMS = ['meta', 'google', 'tiktok', 'kwai', 'taboola', 'mgid', 'outros'];
@@ -135,7 +136,7 @@ export function setStatus(q: Sql, accountId: string, actor: Actor, id: string, s
       if (before.domain_id !== null && d?.ok !== true) throw new CampaignError('o domínio da campanha ainda não foi verificado');
     }
     await t.query('update campaigns set status = $3, updated_at = now() where id = $1 and account_id = $2', [id, accountId, status]);
-    await recordAudit(t, { actor, entity: 'campaign', entityId: id, action: status, before: { status: before.status }, after: { status } });
+    await recordAudit(t, { actor, entity: 'campaign', entityId: id, action: 'update', before: { status: before.status }, after: { status } });
   });
 }
 
