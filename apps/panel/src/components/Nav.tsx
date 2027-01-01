@@ -16,6 +16,7 @@ const groups = (admin: boolean): Array<{ title?: string; items: Item[] }> => [
   {
     title: 'Controle do tráfego',
     items: [
+      { href: '/cloakers', label: 'Campanhas (cloaker)', sub: 'Links de anúncio e página segura' },
       { href: '/alocacao', label: 'Quanto desviar', sub: 'Porcentagem de visitantes' },
       { href: '/regras', label: 'Regras especiais', sub: 'Casos que fogem do padrão' },
       { href: '/log', label: 'Visitas em tempo real', sub: 'O que está acontecendo agora' },

@@ -1,8 +1,11 @@
 /** Resultado de uma server action, mostrado no próprio formulário. */
 export type ActionState = { ok: boolean; message: string } | null;
 
-export const done = (message: string): ActionState => ({ ok: true, message });
-export const fail = (message: string): ActionState => ({ ok: false, message });
+/** Resultado sempre presente (o que done/fail devolvem). */
+export type ActionResult = NonNullable<ActionState>;
+
+export const done = (message: string): ActionResult => ({ ok: true, message });
+export const fail = (message: string): ActionResult => ({ ok: false, message });
 
 export function str(fd: FormData, name: string): string {
   const v = fd.get(name);

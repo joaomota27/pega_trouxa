@@ -87,9 +87,11 @@ export async function getCampaignBySlug(q: Sql, slug: string): Promise<CampaignR
   return row ?? null;
 }
 
-export function createCampaign(q: Sql, accountId: string, actor: Actor, input: CampaignInput): Promise<string> {
+export async function createCampaign(q: Sql, accountId: string, actor: Actor, input: CampaignInput): Promise<string> {
   const i = check(input);
   return q.tx(async (t) => {
+    const [dup] = await t.query('select 1 from campaigns where slug = $1', [i.slug]);
+    if (dup) throw new CampaignError(`slug "${i.slug}" já está em uso por outra campanha`);
     const [row] = await t.query<{ id: string }>(
       `insert into campaigns (account_id, name, slug, platform, domain_id, offer_url, safe_url, safe_fallback, shadow, challenge, split_pct, filters, clone_guard)
        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13::jsonb) returning id`,
@@ -105,11 +107,13 @@ export function createCampaign(q: Sql, accountId: string, actor: Actor, input: C
   });
 }
 
-export function updateCampaign(q: Sql, accountId: string, actor: Actor, id: string, input: CampaignInput): Promise<void> {
+export async function updateCampaign(q: Sql, accountId: string, actor: Actor, id: string, input: CampaignInput): Promise<void> {
   const i = check(input);
   return q.tx(async (t) => {
     const before = await getCampaign(t, accountId, id);
     if (!before) throw new CampaignError('campanha não encontrada');
+    const [dup] = await t.query('select 1 from campaigns where slug = $1 and id <> $2', [i.slug, id]);
+    if (dup) throw new CampaignError(`slug "${i.slug}" já está em uso por outra campanha`);
     await t.query(
       `update campaigns set name=$3, slug=$4, platform=$5, domain_id=$6, offer_url=$7, safe_url=$8, safe_fallback=$9,
          shadow=$10, challenge=$11, split_pct=$12, filters=$13::jsonb, clone_guard=$14::jsonb, updated_at=now()
@@ -123,17 +127,17 @@ export function updateCampaign(q: Sql, accountId: string, actor: Actor, id: stri
   });
 }
 
-/** Liga, pausa e arquiva. Ativar exige domínio verificado e páginas https (já garantidas no check). */
+/** Liga, pausa e arquiva. Ativar exige que o domínio escolhido exista e esteja ligado (as páginas https já são garantidas no check). */
 export function setStatus(q: Sql, accountId: string, actor: Actor, id: string, status: 'active' | 'paused' | 'archived'): Promise<void> {
   return q.tx(async (t) => {
     const before = await getCampaign(t, accountId, id);
     if (!before) throw new CampaignError('campanha não encontrada');
-    if (status === 'active') {
+    if (status === 'active' && before.domain_id !== null) {
       const [d] = await t.query<{ ok: boolean }>(
-        'select (verified_at is not null) as ok from domains where id = $1',
+        "select (enabled and kind = 'own') as ok from domains where id = $1",
         [before.domain_id],
       );
-      if (before.domain_id !== null && d?.ok !== true) throw new CampaignError('o domínio da campanha ainda não foi verificado');
+      if (d?.ok !== true) throw new CampaignError('o domínio da campanha não existe ou está desligado: cadastre em "Meus sites" ou troque o domínio da campanha');
     }
     await t.query('update campaigns set status = $3, updated_at = now() where id = $1 and account_id = $2', [id, accountId, status]);
     await recordAudit(t, { actor, entity: 'campaign', entityId: id, action: 'update', before: { status: before.status }, after: { status } });
@@ -147,6 +151,30 @@ export function deleteCampaign(q: Sql, accountId: string, actor: Actor, id: stri
     await t.query('delete from campaigns where id = $1 and account_id = $2', [id, accountId]);
     await recordAudit(t, { actor, entity: 'campaign', entityId: id, action: 'delete', before: { slug: before.slug }, after: null });
   });
+}
+
+export interface CampaignStats {
+  campaign_id: string;
+  total: number;
+  offer: number;
+  safe: number;
+  last24: number;
+}
+
+/** Cliques por campanha da conta (testes com `__v` ficam de fora). */
+export function campaignStats(q: Sql, accountId: string): Promise<CampaignStats[]> {
+  return q.query<CampaignStats>(
+    `select c.campaign_id,
+            count(*)::int as total,
+            count(*) filter (where c.delivered = 'offer')::int as offer,
+            count(*) filter (where c.delivered = 'safe')::int as safe,
+            count(*) filter (where c.ts >= now() - interval '24 hours')::int as last24
+       from clicks c
+       join campaigns p on p.id = c.campaign_id
+      where p.account_id = $1 and c.test = false
+      group by c.campaign_id`,
+    [accountId],
+  );
 }
 
 /** Corpo publicado no KV, na forma que `parseCampaign` do edge espera. */

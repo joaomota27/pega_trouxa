@@ -1,6 +1,6 @@
 import { defaultConfig, type DesvioConfig } from '@desvio/core';
 import { describe, expect, it } from 'vitest';
-import { snippetFromSnapshot } from '../src/lib/snippet-from-snapshot';
+import { guardSnippet, snippetFromSnapshot } from '../src/lib/snippet-from-snapshot';
 
 const snap = (over: Partial<DesvioConfig> = {}, alloc: Partial<DesvioConfig['allocation']> = {}): DesvioConfig =>
   defaultConfig({
@@ -50,5 +50,25 @@ describe('código das cópias a partir do snapshot publicado', () => {
 
   it('sem EDGE_URL: erro claro, não exceção', () => {
     expect(snippetFromSnapshot(snap(), undefined)).toMatchObject({ ok: false });
+  });
+});
+
+describe('código do guard de clone por campanha', () => {
+  it('aponta para /g, leva o apelido da campanha e os domínios próprios', () => {
+    const v = guardSnippet(EDGE, 'oferta-x', 2, ['meusite.com.br']);
+    expect(v).toMatchObject({ ok: true, version: 2 });
+    if (v.ok) {
+      expect(v.tag.startsWith('<script>')).toBe(true);
+      expect(v.tag).toContain('https://edge.exemplo.com');
+      expect(v.tag).toContain('/g');
+      expect(v.tag).toContain('oferta-x');
+      expect(v.tag).not.toContain('/o');
+      expect(v.bytes).toBeLessThanOrEqual(1250);
+    }
+  });
+
+  it('sem EDGE_URL ou apelido inválido: erro claro, não exceção', () => {
+    expect(guardSnippet(undefined, 'oferta-x', 1, ['meusite.com.br'])).toMatchObject({ ok: false });
+    expect(guardSnippet(EDGE, 'Slug Ruim', 1, ['meusite.com.br'])).toMatchObject({ ok: false });
   });
 });

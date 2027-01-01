@@ -58,6 +58,7 @@ describe('guarda das server actions (cadeia real: cookie → sessão no banco �
     const agents = await import('../src/app/(app)/agentes/actions');
     const cfg = await import('../src/app/(app)/config/actions');
     const usr = await import('../src/app/(app)/usuarios/actions');
+    const cloak = await import('../src/app/(app)/cloakers/actions');
     h.token = await sessionFor('leitor@x.com', 'viewer');
 
     const attempts: Array<[string, () => Promise<unknown>]> = [
@@ -86,6 +87,11 @@ describe('guarda das server actions (cadeia real: cookie → sessão no banco �
       ['resetTotp', () => usr.resetTotpAction(null, fd({ id: '00000000-0000-0000-0000-000000000000' }))],
       ['resetPassword', () => usr.resetPasswordAction(null, fd({ id: '00000000-0000-0000-0000-000000000000' }))],
       ['unlock', () => usr.unlockAction(null, fd({ id: '00000000-0000-0000-0000-000000000000' }))],
+      ['createCampaign', () => cloak.createCampaignAction(null, fd({ name: 'c', slug: 'x', offerUrl: 'https://a.com', safeUrl: 'https://b.com' }))],
+      ['updateCampaign', () => cloak.updateCampaignAction(null, fd({ id: '00000000-0000-0000-0000-000000000000', name: 'c', slug: 'x', offerUrl: 'https://a.com', safeUrl: 'https://b.com' }))],
+      ['toggleCampaign', () => cloak.toggleCampaignAction(null, fd({ id: '00000000-0000-0000-0000-000000000000', next: 'active' }))],
+      ['republishCampaign', () => cloak.republishCampaignAction(null, fd({ id: '00000000-0000-0000-0000-000000000000' }))],
+      ['deleteCampaign', () => cloak.deleteCampaignAction(null, fd({ id: '00000000-0000-0000-0000-000000000000', slug: 'x' }))],
     ];
     for (const [name, run] of attempts) {
       await expect(run(), name).rejects.toMatchObject({ name: 'ForbiddenError' });
@@ -95,6 +101,7 @@ describe('guarda das server actions (cadeia real: cookie → sessão no banco �
     expect(await count('select count(*) n from settings')).toBe(0);
     expect(await count('select count(*) n from domains')).toBe(0);
     expect(await count('select count(*) n from config_snapshots')).toBe(0);
+    expect(await count('select count(*) n from campaigns')).toBe(0);
     expect(await count('select log_days n from retention')).toBe(30);
   });
 

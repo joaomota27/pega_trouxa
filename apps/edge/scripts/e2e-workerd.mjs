@@ -136,9 +136,36 @@ try {
   const state = join(dir, 'state');
   execFileSync('npx', ['wrangler', 'kv', 'key', 'put', '--local', '--binding', 'CONFIG', '--persist-to', state, 'config', '--path', join(dir, 'cfg.json')], { stdio: 'ignore' });
 
+  // Campanhas do cloaker (chave c:<slug>), a mesma forma que o painel publica.
+  const CAMP_ID = '11111111-1111-4111-8111-111111111111';
+  const PAUSED_ID = '22222222-2222-4222-8222-222222222222';
+  const campBase = {
+    accountId: '33333333-3333-4333-8333-333333333333', version: 'v1', shadow: false, challenge: false, splitPct: 0,
+    blockedIps: [], blockedAsns: [], blockedUas: [],
+    filters: {
+      countries: { mode: 'allow', list: [] }, languages: { mode: 'allow', list: [] }, device: 'any',
+      blockVpn: false, blockEmulated: true, blockSpyTools: true, blockReferer: true, blockBots: true,
+    },
+    cloneGuard: { mode: 'redirect', target: 'safe', pct: 100, firstHit: false, hourlyCap: 50, paused: false },
+    cloneSecret: 'segredo-e2e-de-teste',
+  };
+  const campActive = {
+    ...campBase, id: CAMP_ID, slug: 'e2e-oferta', status: 'active',
+    offerUrl: 'https://oferta.example/venda', safeUrl: 'https://seguro.example/artigo', safeFallback: null,
+  };
+  const campPaused = {
+    ...campBase, id: PAUSED_ID, slug: 'e2e-pausada', status: 'paused', cloneGuard: { ...campBase.cloneGuard, mode: 'off' },
+    offerUrl: 'https://oferta.example/venda', safeUrl: 'https://seguro.example/artigo', safeFallback: null,
+  };
+  for (const c of [campActive, campPaused]) {
+    writeFileSync(join(dir, `${c.slug}.json`), JSON.stringify(c));
+    execFileSync('npx', ['wrangler', 'kv', 'key', 'put', '--local', '--binding', 'CONFIG', '--persist-to', state, `c:${c.slug}`, '--path', join(dir, `${c.slug}.json`)], { stdio: 'ignore' });
+  }
+
   wr = spawn('npx', ['wrangler', 'dev', '--local', '--port', String(PORT), '--inspector-port', '19339', '--persist-to', state,
     '--var', `UPSTASH_REDIS_REST_URL:http://127.0.0.1:${UPSTASH}`, '--var', `UPSTASH_REDIS_REST_TOKEN:${TOKEN}`,
-    '--var', `ORIGIN_URL:http://127.0.0.1:${ORIGIN}`, '--var', `INGEST_URL:${REAL_INGEST ?? `http://127.0.0.1:${INGEST}/`}`, '--var', `INGEST_TOKEN:${INGEST_TOKEN}`],
+    '--var', `ORIGIN_URL:http://127.0.0.1:${ORIGIN}`, '--var', `INGEST_URL:${REAL_INGEST ?? `http://127.0.0.1:${INGEST}/`}`, '--var', `INGEST_TOKEN:${INGEST_TOKEN}`,
+    '--var', 'FALLBACK_URL:https://fallback.example/'],
   { stdio: ['ignore', 'pipe', 'pipe'], detached: true });
   let log = '';
   wr.stdout.on('data', (d) => (log += d));
@@ -208,6 +235,51 @@ try {
   for (let i = 0; i < 5; i++) rc.push((await call('GET', '/', { host: 'clone.example', 'cf-connecting-ip': '198.51.100.19', 'user-agent': 'python-requests/2.31.0' })).status);
   check('python-requests no clone: 200, 302, 302 e depois 429 (limite continua valendo fora do próprio site)', rc.join() === '200,302,302,429,429', rc.join());
 
+  // 4b) cloaker: link /go/:slug decide oferta x página segura e guard de clone (/g)
+  r = await call('GET', '/go/e2e-oferta?utm_source=fb&gclid=G9', browser('meusite.com.br', '198.51.100.31'));
+  {
+    const u = r.headers.location ? new URL(r.headers.location) : null;
+    check('cloaker /go: cliente recebe 302 para a página de oferta com atribuição e rcid',
+      r.status === 302 && u?.origin === 'https://oferta.example' && u?.pathname === '/venda' && u.searchParams.get('utm_source') === 'fb' &&
+        u.searchParams.get('gclid') === 'G9' && /^rc_/.test(u.searchParams.get('rcid') ?? '') && u.searchParams.get('dvr') === '1' && r.headers['x-cloak'] === 'default',
+      `${r.status} ${r.headers.location} ${r.headers['x-cloak']}`);
+    check('cloaker /go: resposta não é cacheável (sem servir a oferta ao revisor)',
+      String(r.headers['cache-control'] ?? '').includes('no-store') || String(r.headers['cache-control'] ?? '').includes('private') || String(r.headers['cache-control'] ?? '').includes('max-age=0'),
+      String(r.headers['cache-control']));
+  }
+  const isSafeTarget = (res) => {
+    const u = res.headers.location ? new URL(res.headers.location) : null;
+    return u?.origin === 'https://seguro.example' && u?.pathname === '/artigo';
+  };
+  r = await call('GET', '/go/e2e-oferta', browser('meusite.com.br', '198.51.100.32', { 'user-agent': 'facebookexternalhit/1.1' }));
+  check('cloaker /go: revisor recebe 302 para a página segura',
+    r.status === 302 && isSafeTarget(r) && r.headers['x-cloak'] === 'reviewer_ua',
+    `${r.status} ${r.headers.location} ${r.headers['x-cloak']}`);
+  r = await call('GET', '/go/e2e-oferta', browser('meusite.com.br', '198.51.100.33', { referer: 'https://bigspy.com/ads/1' }));
+  check('cloaker /go: spy tool pelo referer recebe a página segura',
+    r.status === 302 && isSafeTarget(r) && r.headers['x-cloak'] === 'spy_referer',
+    `${r.status} ${r.headers.location} ${r.headers['x-cloak']}`);
+  r = await call('GET', '/go/e2e-pausada', browser('meusite.com.br', '198.51.100.34'));
+  check('cloaker /go: campanha pausada manda todos para a página segura',
+    r.status === 302 && isSafeTarget(r) && r.headers['x-cloak'] === 'campaign_paused',
+    `${r.status} ${r.headers.location} ${r.headers['x-cloak']}`);
+  r = await call('GET', '/go/nao-existe', browser('meusite.com.br', '198.51.100.35'));
+  check('cloaker /go: campanha inexistente cai no destino de reserva (nunca 404)',
+    r.status === 302 && r.headers.location === 'https://fallback.example/', `${r.status} ${r.headers.location}`);
+
+  // Guard de clone: 1º aviso só registra, segundo do mesmo visitante no mesmo clone recebe o destino
+  const gbody = JSON.stringify({ v: 1, c: 'e2e-oferta', host: 'copia.example', q: '?utm_source=fb', dvr: 0, first: 1 });
+  const g1 = await call('POST', '/g', browser('edge.example', '198.51.100.36', { 'content-type': 'application/json' }), gbody);
+  const g2 = await call('POST', '/g', browser('edge.example', '198.51.100.37', { 'content-type': 'application/json' }), gbody);
+  check('guard /g: 1º acesso não redireciona (só avisa)', g1.status === 200 && JSON.parse(g1.body).go === null, `${g1.status} ${g1.body}`);
+  {
+    const go = g2.status === 200 ? JSON.parse(g2.body).go : null;
+    const u = go ? new URL(go) : null;
+    check('guard /g: retorno do mesmo visitante recebe o destino (página segura + atribuição + dvr=1)',
+      u?.origin === 'https://seguro.example' && u?.pathname === '/artigo' && u.searchParams.get('utm_source') === 'fb' && u.searchParams.get('dvr') === '1',
+      `${g2.status} ${g2.body}`);
+  }
+
   // 5) /o é terminal: sempre 204, sem corpo
   const body = JSON.stringify({ v: 3, host: 'clone.example', b: 10, d: 1, r: 0, tz: 'America/Sao_Paulo', sw: 390, rc: 'rc_lx3k9z1a2b', atr: 'utm_source=fb' });
   r = await call('POST', '/o', { host: 'edge.example', 'content-type': 'text/plain;charset=UTF-8', 'cf-connecting-ip': '203.0.113.40', 'user-agent': CHROME }, body);
@@ -221,10 +293,22 @@ try {
     await new Promise((r2) => setTimeout(r2, 12_000));
   } else {
   const t1 = Date.now();
-  while (batches.reduce((n, b) => n + b.rows.length, 0) < 30 && Date.now() - t1 < 25_000) await new Promise((r2) => setTimeout(r2, 500));
-  const rows = batches.flatMap((b) => b.rows);
+  const allRows = () => batches.flatMap((b) => b.rows);
+  while ((allRows().filter((x) => x.kind === 'click').length < 6 || allRows().length < 36) && Date.now() - t1 < 25_000) await new Promise((r2) => setTimeout(r2, 500));
+  const rows = allRows();
   check('consumidor entregou lotes com o Bearer certo', batches.length > 0 && batches.every((b) => b.auth === `Bearer ${INGEST_TOKEN}`), `${batches.length} lotes`);
-  check('logs chegaram: decisões e beacons', rows.some((x) => x.kind === 'decision') && rows.some((x) => x.kind === 'beacon'), `${rows.length} linhas`);
+  check('logs chegaram: decisões, beacons e cliques', rows.some((x) => x.kind === 'decision') && rows.some((x) => x.kind === 'beacon') && rows.some((x) => x.kind === 'click'), `${rows.length} linhas`);
+  const clicks = rows.filter((x) => x.kind === 'click');
+  check('cliques do /go registrados: oferta, revisor, spy, pausada e fallback',
+    clicks.some((x) => x.campaignId === CAMP_ID && x.delivered === 'offer' && x.code === 'default') &&
+      clicks.some((x) => x.campaignId === CAMP_ID && x.delivered === 'safe' && x.code === 'reviewer_ua') &&
+      clicks.some((x) => x.campaignId === CAMP_ID && x.delivered === 'safe' && x.code === 'spy_referer') &&
+      clicks.some((x) => x.campaignId === PAUSED_ID && x.delivered === 'safe' && x.code === 'campaign_paused'),
+    JSON.stringify(clicks.map((x) => [x.campaignId, x.delivered, x.code])));
+  check('cliques do guard de clone registrados (1º acesso parado, retorno redirecionado)',
+    clicks.some((x) => x.campaignId === CAMP_ID && x.code === 'clone_first_hit_hold' && x.delivered === 'safe') &&
+      clicks.some((x) => x.campaignId === CAMP_ID && x.code === 'clone_hit' && x.delivered === 'offer'),
+    JSON.stringify(clicks.filter((x) => String(x.code).startsWith('clone_')).map((x) => [x.code, x.delivered])));
   const redirected = rows.find((x) => x.kind === 'decision' && x.action === 'redirected');
   check('linha do 302 traz rcid, location e inputHash', Boolean(redirected?.record.rcid && redirected.record.location && /^[0-9a-f]{64}$/.test(redirected.record.inputHash)), JSON.stringify(redirected?.record));
   check('o log não vaza cookie nem autorização', !JSON.stringify(rows).match(/cookie|authorization/i));
