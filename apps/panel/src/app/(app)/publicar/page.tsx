@@ -74,18 +74,20 @@ export default async function PublishPage() {
         {history.length === 0 ? (
           <p className="muted">Nenhuma ainda.</p>
         ) : (
-          <table>
-            <thead><tr><th>Quando</th><th>Quem</th><th>Código da versão</th></tr></thead>
-            <tbody>
-              {history.map((h) => (
-                <tr key={h.id}>
-                  <td>{fmtDate(h.ts)}</td>
-                  <td>{h.actor_label}</td>
-                  <td className="mono">{h.entity_id}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="tablewrap">
+            <table>
+              <thead><tr><th>Quando</th><th>Quem</th><th>Código da versão</th></tr></thead>
+              <tbody>
+                {history.map((h) => (
+                  <tr key={h.id}>
+                    <td>{fmtDate(h.ts)}</td>
+                    <td>{h.actor_label}</td>
+                    <td className="mono">{h.entity_id}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </>

@@ -1,8 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { pendingChanges } from '@desvio/db';
-import { Nav } from '@/components/Nav';
-import { logoutAction } from '@/app/login/actions';
+import { AppMenu } from '@/components/AppMenu';
 import { sql } from '@/lib/db';
 import { requireSessionUser } from '@/lib/session';
 
@@ -14,19 +13,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const pending = await pendingChanges(sql());
   return (
     <div className="shell">
-      <aside className="side">
-        <div className="brand">
-          <i /> DESVIO
-        </div>
-        <Nav admin={user.role === 'admin'} />
-        <div className="who">
-          <b title={user.email}>{user.email}</b>
-          {user.role === 'admin' ? 'administrador' : 'somente leitura'} · <Link href="/conta">Conta</Link>
-          <form action={logoutAction} style={{ marginTop: 8 }}>
-            <button className="small" type="submit">Sair</button>
-          </form>
-        </div>
-      </aside>
+      <AppMenu admin={user.role === 'admin'} email={user.email} />
       <main className="main">
         {!user.mustChangePassword && pending.pending && !pending.error && (
           <div className="banner">
