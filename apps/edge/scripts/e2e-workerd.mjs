@@ -126,6 +126,8 @@ try {
     safePages: { 'meusite.com.br': 'https://seguro.example/oferta', 'rec.example': 'https://seguro.example/oferta' }, // clone.example (cópia) usa a do site de recuperação
     // com estes pesos python-requests marca 70 (rate limit, abaixo de SAFE_SCORE 85); 100 iria para a página segura
     weights: { hints_inconsistent: 0, headers_minimal: 0, lang_missing: 0, hints_missing: 0 },
+    // sem ASN de datacenter: no wrangler local o request.cf pode variar entre máquinas e somar 30 ao score
+    datacenterAsns: [],
     rules: [{ id: 'e2e-sem-redirect', name: 'sem redirect', action: 'COMPLETA', condition: { field: 'path', op: 'contains', value: '/sem-redirect' } },
             { id: 'e2e-reduzida', name: 'segura', action: 'REDUZIDA', condition: { field: 'path', op: 'contains', value: '/red' } },
             { id: 'e2e-quebrada', name: 'campo de saída', action: 'ENCAMINHAR', condition: { field: 'decision', op: 'eq', value: 'COMPLETA' } }],
