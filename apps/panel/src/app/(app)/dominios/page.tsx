@@ -102,7 +102,7 @@ export default async function DomainsPage() {
         <h2>Endereço público do sistema</h2>
         <p className="muted">
           É o endereço que aparece no <b>link das campanhas sem domínio próprio</b> e dentro do <b>código do guard de clone</b> (que avisa o sistema quando alguém abre uma cópia).
-          Use um endereço seu que esteja ligado ao sistema, por exemplo <code>https://bomba-proteica.jmcart.online</code>. Deixe vazio para voltar ao endereço padrão do servidor.
+          Use um endereço seu que esteja ligado ao sistema, por exemplo <code>https://ofertas.jmcart.online</code>. Deixe vazio para voltar ao endereço padrão do servidor.
           Este campo vale na hora, não precisa clicar em Publicar, e não altera o que o edge decide.
         </p>
         <ActionForm action={saveEdgePublicUrlAction}>
