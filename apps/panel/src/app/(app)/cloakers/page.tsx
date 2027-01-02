@@ -214,6 +214,7 @@ export default async function CloakersPage() {
     ? [...snapshot.ownHosts, ...(snapshot.safeHosts ?? [])]
     : domains.filter((d) => d.kind === 'own').map((d) => d.host);
   const edge = env.edgeUrl() ?? undefined;
+  const workerBase = edge ? new URL(edge).origin : null;
   const version = snapshot?.snippetCurrentVersion ?? 1;
   const kvReady = env.kv() !== null;
 
@@ -238,7 +239,8 @@ export default async function CloakersPage() {
           campaigns.map((c) => {
             const d = c.domain_id ? domainsById.get(c.domain_id) : undefined;
             const st = statsBy.get(c.id);
-            const link = d ? `https://${d.host}/go/${c.slug}` : null;
+            const ownLink = d ? `https://${d.host}/go/${c.slug}` : null;
+            const link = ownLink ?? (workerBase ? `${workerBase}/go/${c.slug}` : null);
             const guard = guardSnippet(edge, c.slug, version, ownHosts);
             return (
               <div key={c.id} className="card" style={{ background: 'var(--surface-2)', marginBottom: 14 }}>
@@ -256,9 +258,15 @@ export default async function CloakersPage() {
                     {link ? (
                       <>
                         <p style={{ margin: '6px 0 0' }}>
-                          Link do anúncio: <a href={link} target="_blank" rel="noopener noreferrer" className="mono">{link}</a>
+                          {ownLink ? 'Link do anúncio: ' : 'Link do anúncio (endereço do Worker): '}
+                          <a href={link} target="_blank" rel="noopener noreferrer" className="mono">{link}</a>
                           {c.status !== 'active' && <span className="muted"> (ative para o link valer)</span>}
                         </p>
+                        {!ownLink && (
+                          <p className="muted" style={{ margin: '4px 0 0' }}>
+                            Use este link no anúncio. Ele funciona sem domínio escolhido. Para usar um endereço seu, edite a campanha e escolha o site.
+                          </p>
+                        )}
                         <div className="row" style={{ marginTop: 8, gap: 8, flexWrap: 'wrap' }}>
                           <CopyButton value={link} label="Copiar link" />
                           <a className="btn small" href={`${link}?__v=1&utm_source=teste`} target="_blank" rel="noopener noreferrer" title="Abre como teste: não entra nos números">
@@ -267,7 +275,7 @@ export default async function CloakersPage() {
                         </div>
                       </>
                     ) : (
-                      <p className="muted" style={{ margin: '6px 0 0' }}>Sem domínio: edite a campanha e escolha um site seu para gerar o link.</p>
+                      <p className="muted" style={{ margin: '6px 0 0' }}>Sem domínio e sem endereço do Worker configurado: edite a campanha e escolha um site seu para gerar o link.</p>
                     )}
                     <p style={{ margin: '8px 0 0' }}>
                       <Link href={`/cloakers/${c.id}`}>Ver cliques, gráfico e motivos →</Link>

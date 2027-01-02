@@ -46,7 +46,9 @@ export default async function CampaignDetail({ params }: { params: Promise<{ id:
   const offer = st?.offer ?? 0;
   const safe = st?.safe ?? 0;
   const domain = campaign.domain_id ? domains.find((d) => d.id === campaign.domain_id) : undefined;
-  const link = domain ? `https://${domain.host}/go/${campaign.slug}` : null;
+  const edgeBase = env.edgeUrl() ? new URL(env.edgeUrl()!).origin : null;
+  const ownLink = domain ? `https://${domain.host}/go/${campaign.slug}` : null;
+  const link = ownLink ?? (edgeBase ? `${edgeBase}/go/${campaign.slug}` : null);
   const ownHosts = snapshot ? [...snapshot.ownHosts, ...(snapshot.safeHosts ?? [])] : domains.filter((d) => d.kind === 'own').map((d) => d.host);
   const guard = guardSnippet(env.edgeUrl() ?? undefined, campaign.slug, snapshot?.snippetCurrentVersion ?? 1, ownHosts);
 
@@ -83,11 +85,19 @@ export default async function CampaignDetail({ params }: { params: Promise<{ id:
               </Badge>
             </h2>
             {link ? (
-              <p style={{ margin: 0 }}>
-                Link do anúncio: <a href={link} target="_blank" rel="noopener noreferrer" className="mono">{link}</a>
-              </p>
+              <>
+                <p style={{ margin: 0 }}>
+                  {ownLink ? 'Link do anúncio: ' : 'Link do anúncio (endereço do Worker): '}
+                  <a href={link} target="_blank" rel="noopener noreferrer" className="mono">{link}</a>
+                </p>
+                {!ownLink && (
+                  <p className="muted" style={{ margin: '4px 0 0' }}>
+                    Use este link no anúncio. Ele funciona sem domínio escolhido. Para usar um endereço seu, edite a campanha e escolha o site.
+                  </p>
+                )}
+              </>
             ) : (
-              <p className="muted" style={{ margin: 0 }}>Sem domínio cadastrado: o link /go ainda não tem endereço público.</p>
+              <p className="muted" style={{ margin: 0 }}>Sem domínio e sem endereço do Worker configurado: o link /go ainda não tem endereço público.</p>
             )}
           </div>
           {link && (
