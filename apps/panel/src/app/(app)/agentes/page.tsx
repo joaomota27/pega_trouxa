@@ -74,6 +74,7 @@ export default async function AgentsPage() {
           <h2>Robôs de IA bloqueáveis (lista fixa)</h2>
           <p className="mono">{AI_CRAWLERS.map(([n]) => n).join(' · ')}</p>
           <p className="hint">Bytespider não está aqui de propósito: pode ser o revisor de anúncios do TikTok.</p>
+          <p className="hint">Com <b>bloquear</b> escolhido, os seus domínios também respondem <span className="mono">/robots.txt</span> proibindo estes robôs, e as páginas HTML levam o aviso <span className="mono">noai, noimageai</span> no cabeçalho.</p>
         </div>
         <div className="card">
           <h2>Robôs de anúncios protegidos (lista fixa)</h2>

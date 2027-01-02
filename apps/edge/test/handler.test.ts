@@ -518,3 +518,69 @@ describe('regra REDIRECIONAR', () => {
     for (let i = 0; i < 3; i++) expect((await call('https://meusite.com.br/?fbclid=abc')).status).toBe(302);
   });
 });
+
+describe('escudo anti-IA (robots.txt e cabeçalhos no domínio próprio)', () => {
+  const html = () => new Response('<html>ok</html>', { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+  const robots = () => new Response('User-agent: *\nAllow: /\n', { status: 200, headers: { 'content-type': 'text/plain' } });
+
+  it('página HTML do seu domínio ganha X-Robots-Tag noai e Content-Signal', async () => {
+    const { call } = setup({ upstream: html });
+    const r = await call('https://meusite.com.br/');
+    expect(r.status).toBe(200);
+    expect(r.headers.get('x-robots-tag')).toBe('noai, noimageai');
+    expect(r.headers.get('content-signal')).toBe('search=yes, ai-train=no, ai-input=no');
+    expect(r.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('robots.txt do seu domínio mantém as regras da origem e acrescenta os robôs de IA', async () => {
+    const { call, rows, upstreamCalls } = setup({ upstream: (req) => (new URL(req.url).pathname === '/robots.txt' ? robots() : html()) });
+    const r = await call('https://meusite.com.br/robots.txt');
+    expect(r.status).toBe(200);
+    expect(r.headers.get('content-type')).toContain('text/plain');
+    const text = await r.text();
+    expect(text.startsWith('User-agent: *\nAllow: /')).toBe(true);
+    expect(text).toContain('User-agent: GPTBot\nDisallow: /');
+    expect(text).toContain('User-agent: ClaudeBot\nDisallow: /');
+    expect(text).toContain('User-agent: Claude-User\nDisallow: /');
+    expect(text).toContain('User-agent: PerplexityBot\nDisallow: /');
+    expect(text).toContain('User-agent: Google-Extended\nDisallow: /');
+    expect(text).not.toContain('User-agent: Bytespider');
+    expect(text).not.toContain('User-agent: Googlebot\n');
+    // robôs de anúncio continuam podendo entrar
+    expect(text).not.toContain('User-agent: AdsBot-Google');
+    expect(text).not.toContain('User-agent: facebookexternalhit');
+    // não passa pelo pipeline de decisão nem busca a página
+    expect(rows).toHaveLength(0);
+    expect(upstreamCalls).toEqual(['https://meusite.com.br/robots.txt']);
+  });
+
+  it('sem robots.txt na origem, devolve só o bloqueio de IA', async () => {
+    const { call } = setup({ upstream: (req) => (new URL(req.url).pathname === '/robots.txt' ? new Response('not found', { status: 404 }) : html()) });
+    const text = await (await call('https://meusite.com.br/robots.txt')).text();
+    expect(text).toContain('User-agent: GPTBot\nDisallow: /');
+    expect(text).not.toContain('not found');
+  });
+
+  it('com aiPolicy = allow o robots.txt é o da origem, sem bloqueio de IA', async () => {
+    const cfg = defaultConfig({ ...CFG, aiPolicy: 'allow' });
+    const { call } = setup({ cfg, upstream: (req) => (new URL(req.url).pathname === '/robots.txt' ? robots() : html()) });
+    const text = await (await call('https://meusite.com.br/robots.txt')).text();
+    expect(text).toBe('User-agent: *\nAllow: /\n');
+  });
+
+  it('host que não é seu não recebe o robots.txt de IA', async () => {
+    const { call } = setup({ upstream: (req) => (new URL(req.url).pathname === '/robots.txt' ? robots() : html()) });
+    const r = await call('https://clone.example/robots.txt');
+    const text = await r.text();
+    expect(text).toBe('User-agent: *\nAllow: /\n');
+    expect(text).not.toContain('Escudo anti-IA');
+    expect(r.headers.get('x-robots-tag')).toBeNull();
+  });
+
+  it('resposta que não é HTML não ganha cabeçalhos de IA', async () => {
+    const { call } = setup({ upstream: () => new Response('{"a":1}', { status: 200, headers: { 'content-type': 'application/json' } }) });
+    const r = await call('https://meusite.com.br/api.json');
+    expect(r.headers.get('x-robots-tag')).toBeNull();
+    expect(r.headers.get('content-signal')).toBeNull();
+  });
+});

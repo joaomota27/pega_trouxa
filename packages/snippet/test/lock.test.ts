@@ -419,3 +419,98 @@ describe('snippet: contrato com o core', () => {
     expect(parseAttribution(parsed.beacon.atr)).toEqual({ utm_source: 'fb', ttclid: 'T' });
   });
 });
+
+describe('guard de clone: escudo anti-IA no domínio próprio', () => {
+  const GUARD: SnippetOptions = { edge: 'https://edge.exemplo.com', camp: 'oferta-x', v: 3, ownHosts: ['meusite.com.br'] };
+
+  function run(page: { host?: string; ua?: string; webdriver?: boolean; readyState?: string } = {}) {
+    const listeners: Array<() => void> = [];
+    const beacons: string[] = [];
+    const sent: string[] = [];
+    const replaced: string[] = [];
+    const doc = { referrer: '', readyState: page.readyState ?? 'loading', documentElement: { innerHTML: 'ORIGINAL' } };
+    const sandbox = {
+      window: {},
+      navigator: {
+        userAgent: page.ua ?? CHROME,
+        webdriver: page.webdriver === true,
+        sendBeacon: (_u: string, b: string) => (beacons.push(b), true),
+      },
+      location: { hostname: page.host ?? 'meusite.com.br', search: '', replace: (u: string) => void replaced.push(u) },
+      document: doc,
+      screen: { width: 1920 },
+      localStorage: { getItem: () => null, setItem: () => undefined },
+      URLSearchParams,
+      XMLHttpRequest: class {
+        open() {}
+        setRequestHeader() {}
+        send(body: string) {
+          sent.push(body);
+        }
+      },
+      setTimeout: () => undefined,
+      addEventListener: (ev: string, cb: () => void) => {
+        if (ev === 'DOMContentLoaded') listeners.push(cb);
+      },
+      Date: { now: () => 1_800_000_000_000 },
+    };
+    vm.runInNewContext(buildSnippet(GUARD).code, sandbox);
+    const domReady = () => listeners.splice(0).forEach((cb) => cb());
+    return { doc, beacons, sent, replaced, domReady };
+  }
+
+  it('pessoa normal no seu domínio continua vendo a página inteira, sem aviso ao edge', () => {
+    const r = run();
+    r.domReady();
+    expect(r.doc.documentElement.innerHTML).toBe('ORIGINAL');
+    expect(r.beacons).toEqual([]);
+    expect(r.replaced).toEqual([]);
+  });
+
+  it('www e subdomínio do seu domínio também contam como seus', () => {
+    for (const host of ['www.meusite.com.br', 'blog.meusite.com.br']) {
+      const r = run({ host, webdriver: true });
+      r.domReady();
+      expect(r.doc.documentElement.innerHTML, host).toContain('Conteúdo protegido');
+    }
+  });
+
+  it('navegador controlado por programa (webdriver) recebe o aviso no lugar da página', () => {
+    const r = run({ webdriver: true });
+    expect(r.doc.documentElement.innerHTML).toBe('ORIGINAL'); // ainda carregando: espera o HTML chegar
+    r.domReady();
+    expect(r.doc.documentElement.innerHTML).toContain('Conteúdo protegido');
+    expect(r.beacons).toEqual([]);
+  });
+
+  it('navegador headless e agentes de IA são bloqueados pelo navegador', () => {
+    const uas = [
+      CHROME.replace('Chrome/124', 'HeadlessChrome/124'),
+      'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/124.0.0.0 Safari/537.36',
+      'Mozilla/5.0 (compatible; ChatGPT-User/1.0; +https://openai.com/bot)',
+      'Mozilla/5.0 (compatible; Claude-User/1.0)',
+      'Mozilla/5.0 (compatible; Perplexity-User/1.0)',
+      'Google-Gemini-CLI/0.1',
+      'Mozilla/5.0 (compatible; Cursor/0.50)',
+      'Mozilla/5.0 (compatible; FirecrawlAgent/1.0)',
+    ];
+    for (const ua of uas) {
+      const r = run({ ua });
+      r.domReady();
+      expect(r.doc.documentElement.innerHTML, ua).toContain('Conteúdo protegido');
+    }
+  });
+
+  it('script injetado depois de a página carregar bloqueia na hora', () => {
+    const r = run({ webdriver: true, readyState: 'complete' });
+    expect(r.doc.documentElement.innerHTML).toContain('Conteúdo protegido');
+  });
+
+  it('num clone (host estranho) o escudo não troca a página: o guard normal avisa o edge', () => {
+    const r = run({ host: 'clone.io' });
+    r.domReady();
+    expect(r.doc.documentElement.innerHTML).toBe('ORIGINAL');
+    expect(r.sent).toHaveLength(1);
+    expect(JSON.parse(r.sent[0]!)).toMatchObject({ c: 'oferta-x', host: 'clone.io' });
+  });
+});

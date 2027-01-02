@@ -16,7 +16,22 @@ declare const V: number; // versão do guard (revogação)
     return x.toString(36);
   };
   const p = location.hostname.replace(/^www\./, '').split('.');
-  for (let i = 0; i < p.length; i++) if (OWN.split(',').includes(h(p.slice(i).join('.')))) return;
+
+  // Escudo anti-IA: no seu domínio, navegador automatizado (robô, headless ou agente de IA)
+  // não lê a página: o conteúdo é trocado por um aviso quando o HTML termina de chegar.
+  if (p.some((_, i) => OWN.split(',').includes(h(p.slice(i).join('.'))))) {
+    if (
+      navigator.webdriver ||
+      /headless|puppeteer|playwright|selenium|chatgpt|claude|perplexity|gemini|openai|firecrawl|scrapy|cursor/i.test(navigator.userAgent || '')
+    ) {
+      const wipe = () => {
+        document.documentElement.innerHTML = '<body style="font:18px system-ui;padding:2rem">Conteúdo protegido contra robôs e IA.</body>';
+      };
+      if (document.readyState === 'loading') addEventListener('DOMContentLoaded', wipe);
+      else wipe();
+    }
+    return;
+  }
 
   const q = new URLSearchParams(location.search);
   const dvr = +(q.get('dvr') || 0);

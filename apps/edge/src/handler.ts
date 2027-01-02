@@ -2,6 +2,7 @@ import {
   beaconConsistent,
   checkAllowlist,
   decide,
+  isOwnHost,
   isSafeHost,
   normalize,
   parseBeacon,
@@ -12,6 +13,7 @@ import {
   type DesvioConfig,
   type RequestInput,
 } from '@desvio/core';
+import { aiRobotsTxt, withAiShield } from './ai-shield';
 import { handleCloneBeacon, handleGo, handleHostClone, type CloneDeps } from './cloak';
 import type { ConfigSource, Ctx, EnforcedAction, Ledger, LogSink } from './ports';
 import type { Upstream } from './upstream';
@@ -175,7 +177,28 @@ async function enforce(
     };
   }
 
-  return { res: noStoreHtml(await d.upstream(withoutInternalParams(request))), action: 'served' };
+  const served = noStoreHtml(await d.upstream(withoutInternalParams(request)));
+  const own = isOwnHost(new URL(request.url).hostname, cfg.ownHosts);
+  return { res: own ? withAiShield(served) : served, action: 'served' };
+}
+
+/**
+ * robots.txt dos domínios próprios com o Escudo anti-IA ligado (aiPolicy = block):
+ * parte do robots.txt da origem (se existir) e acrescenta o bloqueio dos robôs de IA.
+ */
+async function handleAiRobots(request: Request, d: Deps): Promise<Response> {
+  let origin: string | null = null;
+  try {
+    const res = await d.upstream(request);
+    const ct = (res.headers.get('content-type') ?? '').toLowerCase();
+    if (res.ok && ct.includes('text/plain')) origin = (await res.text()).slice(0, 20_000);
+  } catch {
+    // origem fora do ar ou sem robots.txt: devolve só as regras de IA
+  }
+  return new Response(aiRobotsTxt(origin), {
+    status: 200,
+    headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=300' },
+  });
 }
 
 export function createHandler(d: Deps) {
@@ -200,6 +223,17 @@ export function createHandler(d: Deps) {
 
     // Sem config válida o edge é transparente: nunca redireciona às cegas.
     if (!cfg) return d.upstream(request);
+
+    // Escudo anti-IA: robots.txt dos seus domínios passa a proibir os robôs de IA conhecidos.
+    if (
+      request.method === 'GET' &&
+      url.pathname === '/robots.txt' &&
+      cfg.aiPolicy === 'block' &&
+      isOwnHost(url.hostname, cfg.ownHosts)
+    ) {
+      return handleAiRobots(request, d);
+    }
+
     // Host de página segura: serve a página do host e NÃO decide nada.
     if (isSafeHost(cfg, url.hostname)) return noStoreHtml(await d.upstream(withoutInternalParams(request)));
 

@@ -303,7 +303,7 @@ export default async function CloakersPage() {
                 <details className="adv" style={{ marginTop: 8 }}>
                   <summary>Código do guard de clone (para colar na página de oferta)</summary>
                   <p className="hint" style={{ marginTop: 8 }}>
-                    Cole este código dentro do <code>&lt;head&gt;</code> da sua página de oferta. Ele só age quando a página é aberta numa cópia (endereço que não é seu): avisa o sistema e, conforme o guard configurado, manda o visitante de volta.
+                    Cole este código dentro do <code>&lt;head&gt;</code> da sua página de oferta. Numa cópia (endereço que não é seu), ele avisa o sistema e, conforme o guard configurado, manda o visitante de volta. No seu próprio domínio, ele age como <b>escudo anti-IA</b>: navegador automatizado, headless ou agente de IA (ChatGPT, Claude, Perplexity, Cursor etc.) recebe um aviso no lugar da página.
                   </p>
                   {guard.ok ? (
                     <>
