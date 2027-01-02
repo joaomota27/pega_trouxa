@@ -1,10 +1,11 @@
 import Link from 'next/link';
-import { activeSnapshot, campaignStats, listCampaigns, listDomains, type CampaignRow, type DomainRow } from '@desvio/db';
+import { activeSnapshot, campaignStats, getSettings, listCampaigns, listDomains, type CampaignRow, type DomainRow } from '@desvio/db';
 import { ActionForm, SubmitButton } from '@/components/ActionForm';
 import { CopyButton } from '@/components/CopyButton';
 import { Badge, Help, PageHead, fmtInt } from '@/components/ui';
 import { accountIdOf } from '@/lib/account';
 import { sql } from '@/lib/db';
+import { publicEdgeUrl } from '@/lib/edge-url';
 import { env } from '@/lib/env';
 import { guardSnippet } from '@/lib/snippet-from-snapshot';
 import { requireUser } from '@/lib/session';
@@ -202,18 +203,19 @@ export default async function CloakersPage() {
   const admin = user.role === 'admin';
   const q = sql();
   const accountId = await accountIdOf(q, user.id);
-  const [campaigns, stats, domains, snapshot] = await Promise.all([
+  const [campaigns, stats, domains, snapshot, settings] = await Promise.all([
     listCampaigns(q, accountId),
     campaignStats(q, accountId),
     listDomains(q),
     activeSnapshot(q),
+    getSettings(q),
   ]);
   const statsBy = new Map(stats.map((s) => [s.campaign_id, s]));
   const domainsById = new Map(domains.map((d) => [d.id, d]));
   const ownHosts = snapshot
     ? [...snapshot.ownHosts, ...(snapshot.safeHosts ?? [])]
     : domains.filter((d) => d.kind === 'own').map((d) => d.host);
-  const edge = env.edgeUrl() ?? undefined;
+  const edge = publicEdgeUrl(settings) ?? undefined;
   const workerBase = edge ? new URL(edge).origin : null;
   const version = snapshot?.snippetCurrentVersion ?? 1;
   const kvReady = env.kv() !== null;

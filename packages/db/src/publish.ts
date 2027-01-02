@@ -33,8 +33,11 @@ export async function buildConfig(q: Sql): Promise<DesvioConfig> {
     ),
   ]);
   const issues: string[] = [];
+  // O endereço público é só do painel (link e código): não faz parte da config do edge nem vira pendência de publicação.
+  const cfgSettings = { ...settings };
+  delete cfgSettings['edgePublicUrl'];
   const cfg = parseConfig(
-    { ...settings, version: 'pending', ownHosts: domains.filter((d) => d.kind === 'own').map((d) => d.host), safeHosts: domains.filter((d) => d.kind === 'safe').map((d) => d.host), safePages: Object.fromEntries(domains.filter((d) => d.kind === 'own' && d.safe_url).map((d) => [d.host, d.safe_url])), rules: active.map(({ target, scope, ...r }) => ({ ...r, ...(target === null ? {} : { target }), ...(scope === null ? {} : { scope }) })) },
+    { ...cfgSettings, version: 'pending', ownHosts: domains.filter((d) => d.kind === 'own').map((d) => d.host), safeHosts: domains.filter((d) => d.kind === 'safe').map((d) => d.host), safePages: Object.fromEntries(domains.filter((d) => d.kind === 'own' && d.safe_url).map((d) => [d.host, d.safe_url])), rules: active.map(({ target, scope, ...r }) => ({ ...r, ...(target === null ? {} : { target }), ...(scope === null ? {} : { scope }) })) },
     (m) => issues.push(m),
   );
   // No painel o rigor é total: regra ativa inválida bloqueia a publicação (no edge só ela é descartada).

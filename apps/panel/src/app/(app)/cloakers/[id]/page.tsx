@@ -7,6 +7,7 @@ import {
   campaignDaily,
   campaignStats,
   getCampaign,
+  getSettings,
   listDomains,
 } from '@desvio/db';
 import { CopyButton } from '@/components/CopyButton';
@@ -14,7 +15,7 @@ import { Badge, Help, PageHead, Stat, fmtDate, fmtInt } from '@/components/ui';
 import { accountIdOf } from '@/lib/account';
 import { dayShort, deviceLabel, lastNDays, refererHost } from '@/lib/cloak-view';
 import { sql } from '@/lib/db';
-import { env } from '@/lib/env';
+import { publicEdgeUrl } from '@/lib/edge-url';
 import { guardSnippet } from '@/lib/snippet-from-snapshot';
 import { requireUser } from '@/lib/session';
 import { cloakCodeLabel } from '@/lib/words';
@@ -32,13 +33,14 @@ export default async function CampaignDetail({ params }: { params: Promise<{ id:
   const campaign = await getCampaign(q, accountId, id);
   if (!campaign) notFound();
 
-  const [stats, clicks, daily, codes, domains, snapshot] = await Promise.all([
+  const [stats, clicks, daily, codes, domains, snapshot, settings] = await Promise.all([
     campaignStats(q, accountId),
     campaignClicks(q, accountId, id, 50),
     campaignDaily(q, accountId, id, DAYS),
     campaignCodes(q, accountId, id),
     listDomains(q),
     activeSnapshot(q),
+    getSettings(q),
   ]);
 
   const st = stats.find((s) => s.campaign_id === id);
@@ -46,11 +48,12 @@ export default async function CampaignDetail({ params }: { params: Promise<{ id:
   const offer = st?.offer ?? 0;
   const safe = st?.safe ?? 0;
   const domain = campaign.domain_id ? domains.find((d) => d.id === campaign.domain_id) : undefined;
-  const edgeBase = env.edgeUrl() ? new URL(env.edgeUrl()!).origin : null;
+  const edge = publicEdgeUrl(settings) ?? undefined;
+  const edgeBase = edge ? new URL(edge).origin : null;
   const ownLink = domain ? `https://${domain.host}/go/${campaign.slug}` : null;
   const link = ownLink ?? (edgeBase ? `${edgeBase}/go/${campaign.slug}` : null);
   const ownHosts = snapshot ? [...snapshot.ownHosts, ...(snapshot.safeHosts ?? [])] : domains.filter((d) => d.kind === 'own').map((d) => d.host);
-  const guard = guardSnippet(env.edgeUrl() ?? undefined, campaign.slug, snapshot?.snippetCurrentVersion ?? 1, ownHosts);
+  const guard = guardSnippet(edge, campaign.slug, snapshot?.snippetCurrentVersion ?? 1, ownHosts);
 
   const byDay = new Map(daily.map((r) => [r.day, r]));
   const days = lastNDays(DAYS).map((key) => ({ key, ...(byDay.get(key) ?? { total: 0, offer: 0, safe: 0 }) }));

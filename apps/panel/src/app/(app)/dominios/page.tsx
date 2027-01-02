@@ -2,10 +2,10 @@ import { activeSnapshot, getSettings, listDomains } from '@desvio/db';
 import { ActionForm, SubmitButton } from '@/components/ActionForm';
 import { PageHead, Badge, Help } from '@/components/ui';
 import { sql } from '@/lib/db';
-import { env } from '@/lib/env';
+import { publicEdgeUrl } from '@/lib/edge-url';
 import { snippetFromSnapshot } from '@/lib/snippet-from-snapshot';
 import { requireUser } from '@/lib/session';
-import { addDomainAction, removeDomainAction, saveSafeUrlAction, saveRecoveryAction, saveSnippetAction, toggleDomainAction } from './actions';
+import { addDomainAction, removeDomainAction, saveEdgePublicUrlAction, saveSafeUrlAction, saveRecoveryAction, saveSnippetAction, toggleDomainAction } from './actions';
 
 export const metadata = { title: 'Meus sites e código' };
 export const dynamic = 'force-dynamic';
@@ -20,8 +20,9 @@ export default async function DomainsPage() {
   const cur = typeof settings['snippetCurrentVersion'] === 'number' ? settings['snippetCurrentVersion'] : 3;
   const min = typeof settings['snippetMinVersion'] === 'number' ? settings['snippetMinVersion'] : 1;
 
+  const edgePublic = typeof settings['edgePublicUrl'] === 'string' ? settings['edgePublicUrl'] : '';
   // O código vem do snapshot PUBLICADO. `pausedDraft` é o rascunho: pausar aqui ainda não mudou o código gerado.
-  const view = snippetFromSnapshot(snapshot, env.edgeUrl() ?? undefined);
+  const view = snippetFromSnapshot(snapshot, publicEdgeUrl(settings) ?? undefined);
   const pausedDraft = (settings['allocation'] as { paused?: boolean } | undefined)?.paused === true;
 
   return (
@@ -92,6 +93,21 @@ export default async function DomainsPage() {
         <ActionForm action={saveRecoveryAction}>
           <div className="row">
             <div className="field" style={{ flex: 3 }}><input name="recoveryUrl" type="text" defaultValue={recoveryUrl} placeholder="https://rec.meusite.com.br/lp" disabled={!admin} /></div>
+            {admin && <SubmitButton>Salvar</SubmitButton>}
+          </div>
+        </ActionForm>
+      </div>
+
+      <div className="card">
+        <h2>Endereço público do sistema</h2>
+        <p className="muted">
+          É o endereço que aparece no <b>link das campanhas sem domínio próprio</b> e dentro do <b>código do guard de clone</b> (que avisa o sistema quando alguém abre uma cópia).
+          Use um endereço seu que esteja ligado ao sistema, por exemplo <code>https://bomba-proteica.jmcart.online</code>. Deixe vazio para voltar ao endereço padrão do servidor.
+          Este campo vale na hora, não precisa clicar em Publicar, e não altera o que o edge decide.
+        </p>
+        <ActionForm action={saveEdgePublicUrlAction}>
+          <div className="row">
+            <div className="field" style={{ flex: 3 }}><input name="edgePublicUrl" type="text" defaultValue={edgePublic} placeholder="https://seu-dominio.com.br" disabled={!admin} /></div>
             {admin && <SubmitButton>Salvar</SubmitButton>}
           </div>
         </ActionForm>

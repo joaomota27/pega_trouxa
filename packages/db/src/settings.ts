@@ -16,6 +16,8 @@ export const SETTING_KEYS = [
   'snippetMinVersion',
   'snippetCurrentVersion',
   'allocation',
+  /** endereço público do edge (link das campanhas sem domínio e código do guard); não vai para a config do edge */
+  'edgePublicUrl',
 ] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 
@@ -40,6 +42,17 @@ export function validateSetting(key: string, v: unknown): void {
   switch (key as SettingKey) {
     case 'recoveryUrl': {
       if (typeof v !== 'string') return bad('texto esperado');
+      try {
+        if (new URL(v).protocol !== 'https:') bad('https obrigatório');
+      } catch (e) {
+        if (e instanceof SettingError) throw e;
+        bad('URL inválida');
+      }
+      return;
+    }
+    case 'edgePublicUrl': {
+      if (typeof v !== 'string') return bad('texto esperado');
+      if (v === '') return;
       try {
         if (new URL(v).protocol !== 'https:') bad('https obrigatório');
       } catch (e) {

@@ -53,6 +53,18 @@ export async function removeDomainAction(_p: ActionState, fd: FormData): Promise
   }
 }
 
+export async function saveEdgePublicUrlAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  const user = await requireAdmin();
+  try {
+    const url = str(fd, 'edgePublicUrl').trim().replace(/\/+$/, '');
+    const changed = await updateSettings(sql(), actorOf(user), { edgePublicUrl: url });
+    refresh();
+    return done(changed.length ? 'Endereço público atualizado. Vale na hora, sem publicar.' : 'Nada mudou.');
+  } catch (e) {
+    return fail(messageOf(e));
+  }
+}
+
 export async function saveRecoveryAction(_p: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireAdmin();
   try {
