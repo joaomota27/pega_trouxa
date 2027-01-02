@@ -1,3 +1,4 @@
+import { detectAiCrawler } from './ai-policy';
 import { deviceOf, normalize, type NormalizedClient } from './normalize';
 import { checkReviewer, isAdLibraryReferer } from './reviewers';
 import { isSpyReferer, SPY_ASNS, SPY_UA, VPN_ASNS } from './spy-tools';
@@ -16,6 +17,7 @@ export type CloakCode =
   | 'spy_ua'
   | 'spy_referer'
   | 'spy_asn'
+  | 'bot_ai'
   | 'bot_headless'
   | 'bot_ua'
   | 'bot_no_ua'
@@ -80,6 +82,7 @@ const LABELS: Readonly<Record<CloakCode, string>> = Object.freeze({
   spy_ua: 'spy tool pelo user-agent',
   spy_referer: 'spy tool pelo referer',
   spy_asn: 'spy tool pela nuvem',
+  bot_ai: 'robô de IA pelo user-agent',
   bot_headless: 'navegador sem interface',
   bot_ua: 'bot pelo user-agent',
   bot_no_ua: 'sem user-agent',
@@ -141,6 +144,9 @@ export function decideCloak(input: CloakInput, campaign: CloakCampaign): CloakRe
       // Nuvem + navegador que não manda Client Hints = coletor, não pessoa.
       if (input.asn !== undefined && SPY_ASNS.includes(input.asn) && !c.hints.present) return make('spy_asn', shadow);
     }
+
+    // Robô de IA conhecido (GPTBot, ClaudeBot, PerplexityBot…) nunca vê a oferta: vai para a safe.
+    if (detectAiCrawler(c.uaNorm)) return make('bot_ai', shadow);
 
     if (campaign.filters.blockBots) {
       if (c.ua === '') return make('bot_no_ua', shadow);

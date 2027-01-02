@@ -78,6 +78,18 @@ describe('ordem do pipeline', () => {
     expect(decideCloak({ ip: '1.1.1.1', headers: {} }, campaign()).code).toBe('bot_no_ua');
   });
 
+  it('robô de IA conhecido recebe safe, mesmo com filtros de bot desligados', () => {
+    const gpt = 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.1; +https://openai.com/gptbot)';
+    const claude = 'Mozilla/5.0 (compatible; ClaudeBot/1.0; +claudebot@anthropic.com)';
+    const off = campaign({ filters: filters({ blockBots: false }) });
+    expect(decideCloak({ ip: '1.1.1.1', headers: ua(gpt) }, campaign())).toMatchObject({ verdict: 'SAFE', code: 'bot_ai' });
+    expect(decideCloak({ ip: '1.1.1.1', headers: ua(claude) }, off)).toMatchObject({ verdict: 'SAFE', code: 'bot_ai' });
+  });
+
+  it('revisor de plataforma continua vindo antes de robô de IA', () => {
+    expect(decideCloak({ ip: '1.1.1.1', headers: ua('facebookexternalhit/1.1') }, campaign()).code).toBe('reviewer_ua');
+  });
+
   it('celular emulado recebe safe', () => {
     const headers = ua(IPHONE, { 'sec-ch-ua': '"Chromium";v="131"', 'sec-ch-ua-mobile': '?0', 'sec-ch-ua-platform': '"Windows"' });
     expect(decideCloak({ ip: '1.1.1.1', headers }, campaign()).code).toBe('emulated_mobile');

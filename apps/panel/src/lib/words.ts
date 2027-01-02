@@ -175,6 +175,7 @@ const CLOAK_CODE_LABEL: Record<string, string> = {
   spy_ua: 'Ferramenta de espionagem de anúncios',
   spy_referer: 'Link de ferramenta de espionagem',
   spy_asn: 'Rede de datacenter usada por espiões',
+  bot_ai: 'Robô de IA (GPTBot, ClaudeBot e afins)',
   bot_headless: 'Robô sem tela (headless)',
   bot_ua: 'Navegador automatizado',
   bot_no_ua: 'Acesso sem identificação de navegador',
