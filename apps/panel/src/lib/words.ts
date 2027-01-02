@@ -161,3 +161,31 @@ export function describeCondition(cond: unknown, countryName?: (code: string) =>
 }
 
 export const actionText = (a: string): string => ACTION_LABEL[a as ActionName]?.toLowerCase() ?? a;
+
+/** Por que o cloaker mandou o clique para a oferta ou para a página segura. */
+const CLOAK_CODE_LABEL: Record<string, string> = {
+  campaign_paused: 'A campanha não estava ativa',
+  plan_limit: 'Limite de cliques do plano atingido',
+  block_ip: 'IP bloqueado na campanha',
+  block_asn: 'Rede bloqueada na campanha',
+  block_country: 'País bloqueado na campanha',
+  block_ua: 'Navegador bloqueado na campanha',
+  reviewer_ua: 'Navegador de revisor (Meta, Google, TikTok)',
+  reviewer_referer: 'Veio de um revisor ou da biblioteca de anúncios',
+  spy_ua: 'Ferramenta de espionagem de anúncios',
+  spy_referer: 'Link de ferramenta de espionagem',
+  spy_asn: 'Rede de datacenter usada por espiões',
+  bot_headless: 'Robô sem tela (headless)',
+  bot_ua: 'Navegador automatizado',
+  bot_no_ua: 'Acesso sem identificação de navegador',
+  emulated_mobile: 'Celular emulado no computador',
+  referer_library: 'Veio da biblioteca de anúncios',
+  filter_country: 'Fora do país permitido',
+  filter_language: 'Fora do idioma permitido',
+  filter_device: 'Aparelho diferente do escolhido',
+  filter_vpn: 'VPN ou rede de nuvem',
+  split: 'Sorteio do teste A/B',
+  default: 'Cliente comum (sem motivo para esconder)',
+  fail_open: 'Erro inesperado: mostrou a oferta por segurança',
+};
+export const cloakCodeLabel = (c: string | null | undefined): string => (c ? (CLOAK_CODE_LABEL[c] ?? c) : '—');

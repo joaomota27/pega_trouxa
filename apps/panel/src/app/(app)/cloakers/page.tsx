@@ -1,5 +1,7 @@
+import Link from 'next/link';
 import { activeSnapshot, campaignStats, listCampaigns, listDomains, type CampaignRow, type DomainRow } from '@desvio/db';
 import { ActionForm, SubmitButton } from '@/components/ActionForm';
+import { CopyButton } from '@/components/CopyButton';
 import { Badge, Help, PageHead, fmtInt } from '@/components/ui';
 import { accountIdOf } from '@/lib/account';
 import { sql } from '@/lib/db';
@@ -9,6 +11,7 @@ import { requireUser } from '@/lib/session';
 import {
   createCampaignAction,
   deleteCampaignAction,
+  duplicateCampaignAction,
   republishCampaignAction,
   toggleCampaignAction,
   updateCampaignAction,
@@ -247,13 +250,24 @@ export default async function CloakersPage() {
                       {c.platform} · {fmtInt(st?.total ?? 0)} cliques ({fmtInt(st?.last24 ?? 0)} nas últimas 24h) · oferta {fmtInt(st?.offer ?? 0)} · página segura {fmtInt(st?.safe ?? 0)}
                     </p>
                     {link ? (
-                      <p style={{ margin: '6px 0 0' }}>
-                        Link do anúncio: <a href={link} target="_blank" rel="noopener noreferrer" className="mono">{link}</a>
-                        {c.status !== 'active' && <span className="muted"> (ative para o link valer)</span>}
-                      </p>
+                      <>
+                        <p style={{ margin: '6px 0 0' }}>
+                          Link do anúncio: <a href={link} target="_blank" rel="noopener noreferrer" className="mono">{link}</a>
+                          {c.status !== 'active' && <span className="muted"> (ative para o link valer)</span>}
+                        </p>
+                        <div className="row" style={{ marginTop: 8, gap: 8, flexWrap: 'wrap' }}>
+                          <CopyButton value={link} label="Copiar link" />
+                          <a className="btn small" href={`${link}?__v=1`} target="_blank" rel="noopener noreferrer" title="Abre como teste: não entra nos números">
+                            Testar link
+                          </a>
+                        </div>
+                      </>
                     ) : (
                       <p className="muted" style={{ margin: '6px 0 0' }}>Sem domínio: edite a campanha e escolha um site seu para gerar o link.</p>
                     )}
+                    <p style={{ margin: '8px 0 0' }}>
+                      <Link href={`/cloakers/${c.id}`}>Ver cliques, gráfico e motivos →</Link>
+                    </p>
                   </div>
                 </div>
                 {admin && (
@@ -266,6 +280,10 @@ export default async function CloakersPage() {
                     <ActionForm action={republishCampaignAction} resetOnSuccess={false}>
                       <input type="hidden" name="id" value={c.id} />
                       <SubmitButton variant="plain" small>Publicar no edge</SubmitButton>
+                    </ActionForm>
+                    <ActionForm action={duplicateCampaignAction} resetOnSuccess={false}>
+                      <input type="hidden" name="id" value={c.id} />
+                      <SubmitButton variant="plain" small>Duplicar</SubmitButton>
                     </ActionForm>
                     <ActionForm action={deleteCampaignAction}>
                       <input type="hidden" name="id" value={c.id} />

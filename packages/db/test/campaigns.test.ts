@@ -1,8 +1,9 @@
 import { parseCampaign } from '@desvio/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  addDomain, campaignBodies, campaignStats, CampaignError, createCampaign, deleteCampaign, getCampaign, ingest,
-  listCampaigns, setDomainEnabled, setStatus, updateCampaign, type CampaignInput, type Sql,
+  addDomain, campaignBodies, campaignClicks, campaignCodes, campaignDaily, campaignStats, CampaignError, createCampaign,
+  deleteCampaign, duplicateCampaign, getCampaign, ingest, listCampaigns, setDomainEnabled, setStatus, updateCampaign,
+  type CampaignInput, type Sql,
 } from '../src';
 import { ACTOR, makeDb } from './helpers';
 
@@ -109,5 +110,60 @@ describe('campanhas do cloaker', () => {
     ]);
     const [st] = await campaignStats(q, accountId);
     expect(st).toMatchObject({ campaign_id: id, total: 2, offer: 1, safe: 1, last24: 2 });
+  });
+
+  it('detalha cliques, motivos e série diária da campanha', async () => {
+    const id = await createCampaign(q, accountId, ACTOR, input());
+    const now = Date.now();
+    const base = {
+      kind: 'click' as const, campaignId: id, shadow: false, test: false,
+      country: 'BR', asn: 123, asOrg: 'Operadora', ua: 'Mozilla/5.0 (iPhone)', referer: 'https://facebook.com', search: '', fp: 'fp1', rcid: null,
+    };
+    await ingest(q, [
+      { ...base, ts: now - 2 * 86_400_000, verdict: 'offer', delivered: 'offer', code: 'default' },
+      { ...base, ts: now - 1000, verdict: 'safe', delivered: 'safe', code: 'reviewer_ua' },
+      { ...base, ts: now - 500, verdict: 'safe', delivered: 'offer', code: 'spy_ua', shadow: true },
+      { ...base, ts: now, verdict: 'offer', delivered: 'offer', code: 'default', test: true },
+    ]);
+
+    const clicks = await campaignClicks(q, accountId, id, 2);
+    expect(clicks).toHaveLength(2);
+    expect(clicks[0]).toMatchObject({ test: true, code: 'default' });
+    expect(clicks[1]).toMatchObject({ code: 'spy_ua', shadow: true, delivered: 'offer', country: 'BR', as_org: 'Operadora' });
+
+    const codes = await campaignCodes(q, accountId, id);
+    expect(codes).toEqual(
+      expect.arrayContaining([
+        { delivered: 'offer', code: 'default', total: 1 },
+        { delivered: 'safe', code: 'reviewer_ua', total: 1 },
+        { delivered: 'offer', code: 'spy_ua', total: 1 },
+      ]),
+    );
+    expect(codes).toHaveLength(3);
+
+    const daily = await campaignDaily(q, accountId, id, 7);
+    expect(daily.reduce((a, r) => a + r.total, 0)).toBe(3);
+    expect(daily.reduce((a, r) => a + r.offer, 0)).toBe(2);
+    expect(daily.reduce((a, r) => a + r.safe, 0)).toBe(1);
+    expect(daily.every((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.day))).toBe(true);
+
+    // outra conta não enxerga os cliques
+    expect(await campaignClicks(q, '00000000-0000-0000-0000-000000000000', id)).toEqual([]);
+    expect(await campaignCodes(q, '00000000-0000-0000-0000-000000000000', id)).toEqual([]);
+  });
+
+  it('duplica a campanha como rascunho com apelido novo', async () => {
+    const d = await addDomain(q, ACTOR, 'https://meusite.com.br');
+    const id = await createCampaign(q, accountId, ACTOR, input({ domainId: d.id, splitPct: 30 }));
+    await setStatus(q, accountId, ACTOR, id, 'active');
+    const first = await duplicateCampaign(q, accountId, ACTOR, id);
+    expect(first.slug).toBe('oferta-x-copia');
+    const copy = await getCampaign(q, accountId, first.id);
+    expect(copy).toMatchObject({ status: 'draft', name: 'Oferta X (cópia)', split_pct: 30, domain_id: d.id, offer_url: 'https://meusite.com.br/oferta' });
+    expect(copy?.clone_guard).toEqual(input().cloneGuard);
+
+    const second = await duplicateCampaign(q, accountId, ACTOR, id);
+    expect(second.slug).toBe('oferta-x-copia-2');
+    expect(await listCampaigns(q, accountId)).toHaveLength(3);
   });
 });

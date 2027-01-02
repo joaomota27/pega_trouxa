@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import {
   createCampaign,
   deleteCampaign,
+  duplicateCampaign,
   publishCampaigns,
   setStatus,
   updateCampaign,
@@ -163,6 +164,26 @@ export async function republishCampaignAction(_p: ActionState, fd: FormData): Pr
     if (!id) return fail('campanha não informada');
     refresh();
     return publishOne(q, accountId, id, 'Publicado no edge.');
+  } catch (e) {
+    return fail(messageOf(e));
+  }
+}
+
+export async function duplicateCampaignAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  const user = await requireAdmin();
+  try {
+    const q = sql();
+    const accountId = await accountIdOf(q, user.id);
+    const id = str(fd, 'id');
+    if (!id) return fail('campanha não informada');
+    const copy = await duplicateCampaign(q, accountId, actorOf(user), id);
+    refresh();
+    return publishOne(
+      q,
+      accountId,
+      copy.id,
+      `Cópia criada como rascunho: /go/${copy.slug}. Ajuste o que quiser e clique em Ativar.`,
+    );
   } catch (e) {
     return fail(messageOf(e));
   }

@@ -177,6 +177,113 @@ export function campaignStats(q: Sql, accountId: string): Promise<CampaignStats[
   );
 }
 
+export interface CampaignClickRow {
+  id: number;
+  ts: Date;
+  verdict: string;
+  delivered: string;
+  code: string;
+  shadow: boolean;
+  test: boolean;
+  country: string | null;
+  asn: number | null;
+  as_org: string | null;
+  ua: string | null;
+  referer: string | null;
+  search: string | null;
+  fp: string | null;
+  rcid: string | null;
+}
+
+/** Últimos cliques de uma campanha da conta (mais recentes primeiro; testes aparecem marcados). */
+export function campaignClicks(q: Sql, accountId: string, campaignId: string, limit = 50): Promise<CampaignClickRow[]> {
+  const n = Math.min(500, Math.max(1, Math.trunc(limit)));
+  return q.query<CampaignClickRow>(
+    `select c.id, c.ts, c.verdict, c.delivered, c.code, c.shadow, c.test, c.country, c.asn, c.as_org, c.ua,
+            c.referer, c.search, c.fp, c.rcid
+       from clicks c
+       join campaigns p on p.id = c.campaign_id
+      where p.account_id = $1 and c.campaign_id = $2
+      order by c.ts desc, c.id desc
+      limit $3`,
+    [accountId, campaignId, n],
+  );
+}
+
+export interface CampaignDailyRow {
+  /** dia no horário de Brasília, formato YYYY-MM-DD */
+  day: string;
+  total: number;
+  offer: number;
+  safe: number;
+}
+
+/** Cliques por dia (horário de Brasília) nos últimos `days` dias, sem testes. */
+export function campaignDaily(q: Sql, accountId: string, campaignId: string, days = 7): Promise<CampaignDailyRow[]> {
+  const n = Math.min(90, Math.max(1, Math.trunc(days)));
+  return q.query<CampaignDailyRow>(
+    `select to_char(c.ts at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') as day,
+            count(*)::int as total,
+            count(*) filter (where c.delivered = 'offer')::int as offer,
+            count(*) filter (where c.delivered = 'safe')::int as safe
+       from clicks c
+       join campaigns p on p.id = c.campaign_id
+      where p.account_id = $1 and c.campaign_id = $2 and c.test = false
+        and c.ts >= now() - make_interval(days => $3)
+      group by 1
+      order by 1`,
+    [accountId, campaignId, n],
+  );
+}
+
+export interface CampaignCodeRow {
+  delivered: string;
+  code: string;
+  total: number;
+}
+
+/** Quantos cliques cada motivo de decisão gerou (sem testes), do maior para o menor. */
+export function campaignCodes(q: Sql, accountId: string, campaignId: string): Promise<CampaignCodeRow[]> {
+  return q.query<CampaignCodeRow>(
+    `select c.delivered, c.code, count(*)::int as total
+       from clicks c
+       join campaigns p on p.id = c.campaign_id
+      where p.account_id = $1 and c.campaign_id = $2 and c.test = false
+      group by c.delivered, c.code
+      order by total desc, c.code`,
+    [accountId, campaignId],
+  );
+}
+
+/** Copia uma campanha como rascunho, com apelido novo (`-copia`, `-copia-2`...). */
+export async function duplicateCampaign(q: Sql, accountId: string, actor: Actor, id: string): Promise<{ id: string; slug: string }> {
+  const c = await getCampaign(q, accountId, id);
+  if (!c) throw new CampaignError('campanha não encontrada');
+  const base = `${c.slug}-copia`.slice(0, 40).replace(/-+$/, '');
+  let slug = base;
+  for (let n = 2; n < 100; n++) {
+    if (!(await getCampaignBySlug(q, slug))) break;
+    const suffix = `-${n}`;
+    slug = `${base.slice(0, 40 - suffix.length)}${suffix}`;
+  }
+  if (await getCampaignBySlug(q, slug)) throw new CampaignError('não foi possível gerar um apelido livre para a cópia');
+  const newId = await createCampaign(q, accountId, actor, {
+    name: `${c.name} (cópia)`,
+    slug,
+    platform: c.platform as CampaignInput['platform'],
+    offerUrl: c.offer_url,
+    safeUrl: c.safe_url,
+    safeFallback: c.safe_fallback,
+    domainId: c.domain_id,
+    shadow: c.shadow,
+    challenge: c.challenge,
+    splitPct: c.split_pct,
+    filters: c.filters,
+    cloneGuard: c.clone_guard,
+  });
+  return { id: newId, slug };
+}
+
 /** Corpo publicado no KV, na forma que `parseCampaign` do edge espera. */
 export interface CampaignBody {
   id: string;
