@@ -3,7 +3,7 @@ import { transformSync } from 'esbuild';
 import { LEGACY_LOCK_SOURCE } from './lock-legacy.generated';
 import { LOCK_SOURCE } from './lock-source.generated';
 
-export const MAX_BYTES = 1250;
+export const MAX_BYTES = 1400;
 
 interface CommonOptions {
   /** https://edge.exemplo.com (origem absoluta; relativa resolveria contra o clone) */

@@ -68,7 +68,7 @@ pausa da alocação. Plataformas de anúncio e crawlers de IA saem antes das reg
 | Pasta | Papel |
 |---|---|
 | `packages/core` | Motor puro, sem I/O: normalização de UA+Client Hints, fingerprint, allowlist, score, alocação, pipeline, replay, avaliador de regras. |
-| `packages/snippet` | Fonte e build do domain lock (esbuild, teto de 1250 bytes). |
+| `packages/snippet` | Fonte e build do domain lock (esbuild, teto de 1400 bytes). |
 | `packages/db` | Migrations versionadas (9), runner, auditoria com diff, configuração, publicação, ingestão de log, consultas. |
 | `apps/edge` | Worker: handler, adapters (Upstash, KV, fila), proxy para a origem. |
 | `apps/panel` | Painel Next.js (App Router): visão geral, alocação, regras, domínios e snippet, log ao vivo, agentes, config, publicação, auditoria, usuários e conta. Recebe o log do edge em `/api/ingest`. |

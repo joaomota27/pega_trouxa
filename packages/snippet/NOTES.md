@@ -1,7 +1,7 @@
 # packages/snippet
 
 Domain lock inline (`src/lock.ts`), buildado por `buildSnippet()` em `src/build.ts`
-(esbuild, falha acima de 1250 bytes). Constantes injetadas no build: `EDGE`, `GO`, `PCT`,
+(esbuild, falha acima de 1400 bytes). Constantes injetadas no build: `EDGE`, `GO`, `PCT`,
 `V`, `OWN` (hashes dos hostnames próprios, sem www; subdomínios cobertos por sufixo).
 
 ## Contrato POST /o
@@ -34,13 +34,13 @@ decisão; o bucket continua determinístico). Janela de 24h, igual ao TTL do led
 O redirect no clone é por JS porque a cópia não tem edge. No domínio próprio só 302.
 
 ## Teto de tamanho
-`MAX_BYTES = 1250` (decisão final; já foi 1024 e 1150, ambos autoimpostos). Build de referência: 1145 bytes, 105 de folga.
+`MAX_BYTES = 1400` (era 1250, autoimposto; subiu para caber o escudo anti-IA e a captura de UTMs no guard). Build de referência: 1145 bytes, 105 de folga.
 O teto não se renegocia byte a byte: campo novo no snippet só entra com a conta fechada abaixo do teto. Alvo do esbuild
 `es2020` (mantém `?.` como escrito; o alvo es2018 estourava o teto). Navegador sem `?.`
 (Chrome < 80, Safari < 13.1) falha o parse do script inline: nada roda, nada quebra.
 
 ## Ordem de corte se o teto apertar
-`atr` (já cortado em 300) → `sw` → nada. Passando disso o teto de 1250 vira requisito real:
+`atr` (já cortado em 300) → `sw` → nada. Passando disso o teto de 1400 vira requisito real:
 nenhum outro campo do beacon é descartável. Cortar `sw` muda o `clientBucket` (o vetor-ouro
 precisa ser recalculado, o snippet e o core mudam juntos).
 

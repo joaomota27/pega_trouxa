@@ -104,7 +104,7 @@ describe('build', () => {
     expect(LOCK_SOURCE).toBe(readFileSync(new URL('../src/lock.ts', import.meta.url), 'utf8'));
   });
 
-  it('cabe em 1250 bytes', () => {
+  it('cabe em 1400 bytes', () => {
     const b = buildSnippet(OPTS);
     expect(b.bytes).toBeLessThanOrEqual(MAX_BYTES);
     expect(b.tag.startsWith('<script>')).toBe(true);

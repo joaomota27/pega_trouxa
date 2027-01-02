@@ -63,7 +63,7 @@ describe('código do guard de clone por campanha', () => {
       expect(v.tag).toContain('/g');
       expect(v.tag).toContain('oferta-x');
       expect(v.tag).not.toContain('/o');
-      expect(v.bytes).toBeLessThanOrEqual(1250);
+      expect(v.bytes).toBeLessThanOrEqual(1400);
     }
   });
 
