@@ -30,6 +30,7 @@ const input = (over: Partial<CampaignInput> = {}): CampaignInput => ({
     blockSpyTools: true,
     blockReferer: true,
     blockBots: true,
+    onlyAds: false,
   },
   cloneGuard: { mode: 'redirect', target: 'safe', pct: 40, firstHit: false, hourlyCap: 200, paused: false },
   ...over,

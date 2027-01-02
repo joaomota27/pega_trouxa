@@ -93,7 +93,7 @@ export default async function CampaignDetail({ params }: { params: Promise<{ id:
           {link && (
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
               <CopyButton value={link} label="Copiar link" />
-              <a className="btn small" href={`${link}?__v=1`} target="_blank" rel="noopener noreferrer" title="Abre como teste: não entra nos números">
+              <a className="btn small" href={`${link}?__v=1&utm_source=teste`} target="_blank" rel="noopener noreferrer" title="Abre como teste: não entra nos números">
                 Testar link
               </a>
             </div>

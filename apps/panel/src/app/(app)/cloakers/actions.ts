@@ -65,6 +65,7 @@ function read(fd: FormData): CampaignInput {
       blockSpyTools: fd.get('blockSpyTools') === 'on',
       blockReferer: fd.get('blockReferer') === 'on',
       blockBots: true,
+      onlyAds: fd.get('onlyAds') === 'on',
     },
     cloneGuard,
   };

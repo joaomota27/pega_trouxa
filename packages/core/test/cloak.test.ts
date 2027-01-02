@@ -16,6 +16,7 @@ const filters = (over: Partial<CloakFilters> = {}): CloakFilters => ({
   blockSpyTools: true,
   blockReferer: true,
   blockBots: true,
+  onlyAds: false,
   ...over,
 });
 
@@ -88,6 +89,23 @@ describe('ordem do pipeline', () => {
 
   it('revisor de plataforma continua vindo antes de robô de IA', () => {
     expect(decideCloak({ ip: '1.1.1.1', headers: ua('facebookexternalhit/1.1') }, campaign()).code).toBe('reviewer_ua');
+  });
+
+  it('modo só anúncio: sem marca de anúncio na URL recebe safe, com marca recebe oferta', () => {
+    const c = campaign({ filters: filters({ onlyAds: true }) });
+    const chrome = { ip: '1.1.1.1', headers: ua(CHROME_MAC, HINTS_MAC) };
+    expect(decideCloak(chrome, c)).toMatchObject({ verdict: 'SAFE', code: 'no_ad_marker' });
+    expect(decideCloak({ ...chrome, search: '' }, c).code).toBe('no_ad_marker');
+    expect(decideCloak({ ...chrome, search: '?__v=1' }, c).code).toBe('no_ad_marker');
+    expect(decideCloak({ ...chrome, search: '?utm_source=facebook&utm_campaign=x' }, c).code).toBe('default');
+    expect(decideCloak({ ...chrome, search: '?fbclid=abc123' }, c).code).toBe('default');
+    expect(decideCloak({ ...chrome, search: '?gclid=xyz' }, c).code).toBe('default');
+    expect(decideCloak({ ...chrome, search: '?ttclid=xyz' }, c).code).toBe('default');
+    expect(decideCloak({ ...chrome, search: '?fbclid=' }, c).code).toBe('no_ad_marker');
+  });
+
+  it('modo só anúncio desligado: link direto continua abrindo a oferta', () => {
+    expect(decideCloak({ ip: '1.1.1.1', headers: ua(CHROME_MAC, HINTS_MAC) }, campaign()).code).toBe('default');
   });
 
   it('celular emulado recebe safe', () => {

@@ -159,6 +159,7 @@ export async function handleGo(request: Request, url: URL, d: CloneDeps, ctx: Ct
   const input = {
     ip: request.headers.get('cf-connecting-ip') ?? '0.0.0.0',
     headers,
+    search: url.search,
     ...(cf?.asn !== undefined ? { asn: cf.asn } : {}),
     ...(cf?.country !== undefined ? { country: cf.country } : {}),
   };

@@ -26,6 +26,7 @@ const DEFAULT_FILTERS: CloakFilters = {
   blockSpyTools: true,
   blockReferer: true,
   blockBots: true,
+  onlyAds: false,
 };
 
 const https = (v: unknown, field: string): string => {
@@ -87,6 +88,7 @@ export function parseCampaign(raw: unknown): Campaign | null {
     blockSpyTools: f['blockSpyTools'] !== false,
     blockReferer: f['blockReferer'] !== false,
     blockBots: f['blockBots'] !== false,
+    onlyAds: f['onlyAds'] === true,
   };
 
   const g = (typeof o['cloneGuard'] === 'object' && o['cloneGuard'] !== null ? o['cloneGuard'] : {}) as Record<string, unknown>;

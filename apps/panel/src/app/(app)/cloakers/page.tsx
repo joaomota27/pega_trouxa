@@ -30,6 +30,7 @@ type FilterShape = {
   blockEmulated?: boolean;
   blockSpyTools?: boolean;
   blockReferer?: boolean;
+  onlyAds?: boolean;
 };
 type GuardShape = { mode?: string; target?: string; url?: string; pct?: number; firstHit?: boolean; hourlyCap?: number };
 
@@ -145,6 +146,9 @@ function CampaignForm({ c, domains }: { c?: CampaignRow; domains: DomainRow[] })
               <input type="checkbox" name={name} defaultChecked={none ? true : value !== false} /> {label}
             </label>
           ))}
+          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <input type="checkbox" name="onlyAds" defaultChecked={none ? true : f.onlyAds === true} /> Só abrir a oferta com marca de anúncio (utm, fbclid, gclid); link direto ou copiado vai para a página segura
+          </label>
         </div>
         <div className="row" style={{ marginTop: 12 }}>
           <div className="field">
@@ -257,7 +261,7 @@ export default async function CloakersPage() {
                         </p>
                         <div className="row" style={{ marginTop: 8, gap: 8, flexWrap: 'wrap' }}>
                           <CopyButton value={link} label="Copiar link" />
-                          <a className="btn small" href={`${link}?__v=1`} target="_blank" rel="noopener noreferrer" title="Abre como teste: não entra nos números">
+                          <a className="btn small" href={`${link}?__v=1&utm_source=teste`} target="_blank" rel="noopener noreferrer" title="Abre como teste: não entra nos números">
                             Testar link
                           </a>
                         </div>

@@ -18,6 +18,7 @@ export type CloakCode =
   | 'spy_referer'
   | 'spy_asn'
   | 'bot_ai'
+  | 'no_ad_marker'
   | 'bot_headless'
   | 'bot_ua'
   | 'bot_no_ua'
@@ -40,6 +41,8 @@ export interface CloakFilters {
   blockSpyTools: boolean;
   blockReferer: boolean;
   blockBots: boolean;
+  /** só entrega a oferta quando a URL traz marca de anúncio (utm_*, fbclid, gclid…) */
+  onlyAds: boolean;
 }
 
 export interface CloakCampaign {
@@ -58,6 +61,8 @@ export interface CloakInput {
   asn?: number;
   country?: string;
   headers: Readonly<Record<string, string>>;
+  /** query string da URL do link (ex.: "?utm_source=meta&fbclid=...") */
+  search?: string;
 }
 
 export interface CloakResult {
@@ -83,6 +88,7 @@ const LABELS: Readonly<Record<CloakCode, string>> = Object.freeze({
   spy_referer: 'spy tool pelo referer',
   spy_asn: 'spy tool pela nuvem',
   bot_ai: 'robô de IA pelo user-agent',
+  no_ad_marker: 'sem marca de anúncio no link',
   bot_headless: 'navegador sem interface',
   bot_ua: 'bot pelo user-agent',
   bot_no_ua: 'sem user-agent',
@@ -96,6 +102,19 @@ const LABELS: Readonly<Record<CloakCode, string>> = Object.freeze({
   default: 'padrão',
   fail_open: 'erro interno, abriu',
 });
+
+const AD_PARAMS = new Set(['fbclid', 'gclid', 'gbraid', 'wbraid', 'ttclid', 'msclkid', 'li_fat_id', 'twclid', 'yclid', 'kwai_click_id']);
+
+/** true quando a query traz algum parâmetro que plataformas de anúncio acrescentam no clique. */
+export function hasAdMarker(search: string | undefined): boolean {
+  if (!search) return false;
+  for (const [k, v] of new URLSearchParams(search)) {
+    if (v === '') continue;
+    const n = k.toLowerCase();
+    if (n.startsWith('utm_') || AD_PARAMS.has(n)) return true;
+  }
+  return false;
+}
 
 /** Códigos que entregam a OFERTA: o resto entrega a safe. */
 const OPEN = new Set<CloakCode>(['split', 'default', 'fail_open']);
@@ -160,6 +179,9 @@ export function decideCloak(input: CloakInput, campaign: CloakCampaign): CloakRe
     }
 
     if (campaign.filters.blockReferer && isAdLibraryReferer(referer)) return make('referer_library', shadow);
+
+    // Modo "só anúncio": acesso direto, link copiado ou sem marca de anúncio cai na safe.
+    if (campaign.filters.onlyAds && !hasAdMarker(input.search)) return make('no_ad_marker', shadow);
 
     if (country.list.length > 0) {
       const inside = input.country !== undefined && country.list.includes(input.country);
