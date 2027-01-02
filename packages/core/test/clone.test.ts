@@ -167,11 +167,11 @@ describe('buildRecoveryUrl', () => {
     const u = new URL(
       buildRecoveryUrl(
         'https://rec.example/',
-        '?utm_source=fb&utm_medium=cpc&utm_campaign=c1&utm_term=t&utm_content=img&utm_id=9&msclkid=M&gbraid=GB&wbraid=WB&li_fat_id=L&twclid=TW&yclid=Y&kwai_click_id=K&outro=1',
+        '?utm_source=fb&utm_medium=cpc&utm_campaign=c1&utm_term=t&utm_content=img&utm_id=9&utm_creative=ad1&utm_adset=set2&msclkid=M&gbraid=GB&wbraid=WB&li_fat_id=L&twclid=TW&yclid=Y&kwai_click_id=K&outro=1',
         'rc_1',
       ),
     );
-    for (const [k, v] of Object.entries({ utm_source: 'fb', utm_medium: 'cpc', utm_campaign: 'c1', utm_term: 't', utm_content: 'img', utm_id: '9', msclkid: 'M', gbraid: 'GB', wbraid: 'WB', li_fat_id: 'L', twclid: 'TW', yclid: 'Y', kwai_click_id: 'K' })) {
+    for (const [k, v] of Object.entries({ utm_source: 'fb', utm_medium: 'cpc', utm_campaign: 'c1', utm_term: 't', utm_content: 'img', utm_id: '9', utm_creative: 'ad1', utm_adset: 'set2', msclkid: 'M', gbraid: 'GB', wbraid: 'WB', li_fat_id: 'L', twclid: 'TW', yclid: 'Y', kwai_click_id: 'K' })) {
       expect(u.searchParams.get(k)).toBe(v);
     }
     expect(u.searchParams.get('rcid')).toBe('rc_1');

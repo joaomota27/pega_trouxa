@@ -1,4 +1,4 @@
-import { PROPAGATED_PARAMS } from './params';
+import { propagatedEntries } from './params';
 
 /**
  * Recuperação de clone. Dois hashes distintos, nunca misturar:
@@ -170,9 +170,6 @@ export function beaconConsistent(beacon: BeaconV1, pct: number): boolean {
 export function parseAttribution(atr: string): Record<string, string> {
   const out: Record<string, string> = {};
   const p = new URLSearchParams(atr.startsWith('?') ? atr.slice(1) : atr);
-  for (const k of PROPAGATED_PARAMS) {
-    const v = p.get(k);
-    if (v !== null) out[k] = v.slice(0, 256);
-  }
+  for (const [k, v] of propagatedEntries(p)) out[k] = v.slice(0, 256);
   return out;
 }

@@ -18,6 +18,31 @@ export const PROPAGATED_PARAMS = [
 ] as const;
 
 /**
+ * Parâmetros de campanha que seguem para o destino: a lista fixa de cliques de anúncio
+ * mais qualquer `utm_*` personalizado (ex.: utm_creative, utm_adset). O resto é descartado.
+ */
+export function propagatedEntries(src: URLSearchParams): [string, string][] {
+  const out: [string, string][] = [];
+  const seen = new Set<string>();
+  // primeiro a lista fixa, na ordem canônica (testes e log dependem dela)
+  for (const k of PROPAGATED_PARAMS) {
+    const v = src.get(k);
+    if (v !== null) {
+      seen.add(k);
+      out.push([k, v]);
+    }
+  }
+  // depois qualquer utm_* personalizado, na ordem em que veio
+  for (const [rawK, v] of src) {
+    const k = rawK.toLowerCase();
+    if (seen.has(k) || !k.startsWith('utm_')) continue;
+    seen.add(k);
+    out.push([k, v]);
+  }
+  return out;
+}
+
+/**
  * Monta o destino do 302: preserva a query já presente em `go`, propaga os
  * parâmetros de campanha da requisição e fixa o rcid próprio.
  */
@@ -31,9 +56,8 @@ export function buildRecoveryUrl(
     typeof incoming === 'string'
       ? new URLSearchParams(incoming.startsWith('?') ? incoming.slice(1) : incoming)
       : incoming;
-  for (const k of PROPAGATED_PARAMS) {
-    const v = src.get(k);
-    if (v !== null && !url.searchParams.has(k)) url.searchParams.set(k, v);
+  for (const [k, v] of propagatedEntries(src)) {
+    if (!url.searchParams.has(k)) url.searchParams.set(k, v);
   }
   // a recuperação também é um salto: quem chega nela já carrega a contagem. rcid continua sendo o ÚLTIMO parâmetro.
   url.searchParams.set(REDIRECT_MARK, String(hopsOf(src) + 1));
@@ -70,9 +94,8 @@ export function buildRedirectUrl(target: string, incoming: string | URLSearchPar
     typeof incoming === 'string'
       ? new URLSearchParams(incoming.startsWith('?') ? incoming.slice(1) : incoming)
       : incoming;
-  for (const k of PROPAGATED_PARAMS) {
-    const v = src.get(k);
-    if (v !== null && !url.searchParams.has(k)) url.searchParams.set(k, v);
+  for (const [k, v] of propagatedEntries(src)) {
+    if (!url.searchParams.has(k)) url.searchParams.set(k, v);
   }
   url.searchParams.set(REDIRECT_MARK, String(hopsOf(src) + 1));
   return url.toString();
