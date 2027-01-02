@@ -1,9 +1,20 @@
 export const PROPAGATED_PARAMS = [
   'utm_source',
+  'utm_medium',
   'utm_campaign',
+  'utm_term',
+  'utm_content',
+  'utm_id',
   'fbclid',
   'gclid',
+  'gbraid',
+  'wbraid',
   'ttclid',
+  'msclkid',
+  'li_fat_id',
+  'twclid',
+  'yclid',
+  'kwai_click_id',
 ] as const;
 
 /**

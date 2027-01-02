@@ -163,6 +163,21 @@ describe('buildRecoveryUrl', () => {
     expect(u.searchParams.has('outro')).toBe(false);
   });
 
+  it('propaga utm completo e os demais cliques de anúncio', () => {
+    const u = new URL(
+      buildRecoveryUrl(
+        'https://rec.example/',
+        '?utm_source=fb&utm_medium=cpc&utm_campaign=c1&utm_term=t&utm_content=img&utm_id=9&msclkid=M&gbraid=GB&wbraid=WB&li_fat_id=L&twclid=TW&yclid=Y&kwai_click_id=K&outro=1',
+        'rc_1',
+      ),
+    );
+    for (const [k, v] of Object.entries({ utm_source: 'fb', utm_medium: 'cpc', utm_campaign: 'c1', utm_term: 't', utm_content: 'img', utm_id: '9', msclkid: 'M', gbraid: 'GB', wbraid: 'WB', li_fat_id: 'L', twclid: 'TW', yclid: 'Y', kwai_click_id: 'K' })) {
+      expect(u.searchParams.get(k)).toBe(v);
+    }
+    expect(u.searchParams.get('rcid')).toBe('rc_1');
+    expect(u.searchParams.has('outro')).toBe(false);
+  });
+
   it('não sobrescreve parâmetro já fixado no destino', () => {
     const u = new URL(buildRecoveryUrl('https://rec.example/?utm_source=meu', '?utm_source=fb', 'r'));
     expect(u.searchParams.get('utm_source')).toBe('meu');
