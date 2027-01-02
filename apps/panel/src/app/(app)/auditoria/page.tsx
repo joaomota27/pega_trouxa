@@ -16,7 +16,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   const rows = await listAudit(sql(), entity ? { entity, limit: 200 } : { limit: 200 });
   return (
     <>
-      <PageHead title="Histórico de mudanças" sub="Tudo o que foi alterado no painel: quem, quando e o que mudou. Ninguém consegue editar ou apagar este histórico.">
+      <PageHead eyebrow="Ajustes" title="Histórico de mudanças" sub="Tudo o que foi alterado no painel: quem, quando e o que mudou. Ninguém consegue editar ou apagar este histórico.">
         <form method="get" className="row" style={{ alignItems: 'center' }}>
           <select name="entity" defaultValue={entity ?? ''} aria-label="Tipo de mudança"><option value="">tudo</option>{ENTITIES.map((e) => <option key={e} value={e}>{ENTITY_LABEL[e] ?? e}</option>)}</select>
           <button type="submit">Filtrar</button>

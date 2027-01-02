@@ -43,7 +43,7 @@ export default async function RulesPage() {
   }));
   return (
     <>
-      <PageHead title="Regras especiais" sub="Casos em que você quer um tratamento diferente do padrão. Opcional: sem regras, vale só o que está em “Quanto desviar”." />
+      <PageHead eyebrow="Controle do tráfego" title="Regras especiais" sub="Casos em que você quer um tratamento diferente do padrão. Opcional: sem regras, vale só o que está em “Quanto desviar”." />
       <Help title="Como funcionam as regras (leia uma vez)">
         <p>Uma regra é uma frase do tipo: <b>“Quando o visitante for do Brasil E vier do Meta, então desvie”</b>. Você monta escolhendo nas listas, sem digitar código.</p>
         <p>Siga estes passos: <b>1)</b> crie a regra abaixo, <b>2)</b> clique em <b>Testar</b> para ver em quantas visitas reais das últimas 24 h ela teria valido, <b>3)</b> clique em <b>Ligar</b> e <b>4)</b> vá em <b>Publicar</b>. Só vale no ar depois disso.</p>

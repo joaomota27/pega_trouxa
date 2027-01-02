@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { logoutAction } from '@/app/login/actions';
-import { Nav } from './Nav';
+import { Nav, navTitleFor } from './Nav';
 
 /**
  * Menu do painel: barra lateral no computador e botão "Menu" no celular.
@@ -22,6 +22,7 @@ export function AppMenu({ admin, email }: { admin: boolean; email: string }) {
         <Link href="/" className="brand" aria-label="Ir para o início">
           <i /> DESVIO
         </Link>
+        <span className="topbar-title" aria-current="page">{navTitleFor(path, admin)}</span>
         <button
           type="button"
           className="menu-toggle"

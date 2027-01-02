@@ -14,15 +14,26 @@ export function Stat({ label, value, hint }: { label: string; value: ReactNode; 
   );
 }
 
-export function PageHead({ title, sub, children }: { title: string; sub?: string; children?: ReactNode }) {
+export function PageHead({
+  title,
+  sub,
+  eyebrow,
+  children,
+}: {
+  title: string;
+  sub?: string;
+  eyebrow?: string;
+  children?: ReactNode;
+}) {
   return (
-    <div className="head">
-      <div>
+    <header className="head pagehead">
+      <div className="head-text">
+        {eyebrow && <span className="eyebrow">{eyebrow}</span>}
         <h1>{title}</h1>
-        {sub && <p className="muted" style={{ margin: 0 }}>{sub}</p>}
+        {sub && <p className="muted head-sub">{sub}</p>}
       </div>
-      {children}
-    </div>
+      {children && <div className="head-actions">{children}</div>}
+    </header>
   );
 }
 

@@ -60,7 +60,7 @@ export default async function CampaignDetail({ params }: { params: Promise<{ id:
 
   return (
     <>
-      <PageHead title={campaign.name} sub={`/go/${campaign.slug} · ${campaign.platform} · ${fmtDate(campaign.updated_at)}`}>
+      <PageHead eyebrow="Campanha" title={campaign.name} sub={`/go/${campaign.slug} · ${campaign.platform} · ${fmtDate(campaign.updated_at)}`}>
         <Link href="/cloakers" className="btn">← Campanhas</Link>
       </PageHead>
 

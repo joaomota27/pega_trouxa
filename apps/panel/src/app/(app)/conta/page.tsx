@@ -10,7 +10,7 @@ export default async function AccountPage() {
   const user = await requireSessionUser();
   return (
     <>
-      <PageHead title="Conta" sub={user.email}>
+      <PageHead eyebrow="Conta" title="Conta" sub={user.email}>
         <Badge kind={user.role === 'admin' ? 'ENCAMINHAR' : 'draft'}>{user.role === 'admin' ? 'administrador' : 'somente leitura'}</Badge>
       </PageHead>
       {user.mustChangePassword && (

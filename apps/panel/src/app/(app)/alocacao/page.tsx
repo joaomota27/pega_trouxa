@@ -27,7 +27,7 @@ export default async function AllocationPage() {
 
   return (
     <>
-      <PageHead title="Quanto desviar" sub="De cada 100 pessoas que caem numa cópia do seu site, quantas você quer trazer de volta para a sua página." />
+      <PageHead eyebrow="Controle do tráfego" title="Quanto desviar" sub="De cada 100 pessoas que caem numa cópia do seu site, quantas você quer trazer de volta para a sua página." />
 
       <div className="card" style={{ marginBottom: 18 }}>
         <h2 style={{ marginTop: 0 }}>Para funcionar, siga estes passos</h2>

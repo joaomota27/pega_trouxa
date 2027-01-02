@@ -220,7 +220,7 @@ export default async function CloakersPage() {
 
   return (
     <>
-      <PageHead title="Campanhas (cloaker)" sub="Crie um link de anúncio que mostra a oferta para quem é cliente e a página segura para revisor, robô e espião." />
+      <PageHead eyebrow="Controle do tráfego" title="Campanhas (cloaker)" sub="Crie um link de anúncio que mostra a oferta para quem é cliente e a página segura para revisor, robô e espião." />
       <Help title="Como funciona (leia uma vez)">
         <p><b>1)</b> Cadastre um site seu em <a href="/dominios">Meus sites e código</a> (isso liga o domínio ao sistema na Cloudflare). <b>2)</b> Crie a campanha aqui com a página de oferta e a página segura; use o link <code>/go/apelido</code> no anúncio. <b>3)</b> Clique em <b>Ativar</b>. Pronto: o link já decide quem vê a oferta e quem vê a página segura, e cada clique aparece no contador abaixo.</p>
         <p>O <b>guard de clone</b> é outro código, opcional: cole-o na sua página de oferta para avisar o sistema quando alguém copiar o seu site.</p>

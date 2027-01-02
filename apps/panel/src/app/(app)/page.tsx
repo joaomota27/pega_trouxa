@@ -35,6 +35,8 @@ export default async function OverviewPage() {
     { done: (alloc.globalPct ?? 0) > 0, what: 'Escolha quanto desviar', why: 'Começa em 0%: ninguém é desviado ainda. Suba aos poucos.', href: '/alocacao', cta: 'Escolher' },
   ];
   const left = steps.filter((x) => !x.done).length;
+  const doneSteps = steps.length - left;
+  const donePct = Math.round((doneSteps / steps.length) * 100);
 
   const byHour = new Map(series.map((r) => [new Date(r.hour).getTime(), r]));
   const buckets = Array.from({ length: 24 }, (_, i) => {
@@ -46,7 +48,15 @@ export default async function OverviewPage() {
 
   return (
     <>
-      <PageHead title="Início" sub="Resumo das últimas 24 horas, horário de Brasília." />
+      <PageHead eyebrow="Visão geral" title="Início" sub="Resumo das últimas 24 horas, horário de Brasília." />
+
+      <div className="quicklinks" aria-label="Atalhos">
+        <Link className="quick" href="/cloakers"><b>Campanhas</b><span>Criar e acompanhar links de anúncio</span></Link>
+        <Link className="quick" href="/publicar"><b>Publicar</b><span>Colocar as mudanças no ar</span></Link>
+        <Link className="quick" href="/alocacao"><b>Quanto desviar</b><span>Escolher a porcentagem</span></Link>
+        <Link className="quick" href="/log"><b>Visitas</b><span>Ver o que está acontecendo agora</span></Link>
+      </div>
+
       <Help title="O que este painel faz?">
         <p>
           Às vezes alguém copia a sua página e a coloca em outro endereço. Este sistema percebe quando isso acontece e traz de volta uma parte desses visitantes para o seu site de verdade.
@@ -55,8 +65,15 @@ export default async function OverviewPage() {
           Os robôs dos anúncios (Meta, Google, TikTok) sempre veem a sua página completa. O sistema nunca esconde nada deles.
         </p>
       </Help>
-      <div className="card">
-        <h2>{left === 0 ? 'Tudo configurado' : `Comece aqui: faltam ${left} passo(s)`}</h2>
+
+      <section className={`card start-card${left === 0 ? ' complete' : ''}`}>
+        <div className="card-head">
+          <h2>{left === 0 ? 'Tudo configurado' : `Comece aqui: faltam ${left} passo(s)`}</h2>
+          <span className="progress-label">{doneSteps} de {steps.length} passos</span>
+        </div>
+        <div className="progress" role="progressbar" aria-valuenow={donePct} aria-valuemin={0} aria-valuemax={100} aria-label="Passos concluídos">
+          <span style={{ width: `${donePct}%` }} />
+        </div>
         <ol className="todo">
           {steps.map((x, i) => (
             <li key={x.what} className={x.done ? 'done' : ''}>
@@ -68,7 +85,8 @@ export default async function OverviewPage() {
             </li>
           ))}
         </ol>
-      </div>
+      </section>
+
       {ledger.alert && (
         <div className="banner err" role="alert" data-testid="ledger-alert">
           <span>
@@ -78,18 +96,28 @@ export default async function OverviewPage() {
           </span>
         </div>
       )}
-      <div className="cards">
-        <Stat label="Visitas" value={fmtInt(totals.requests)} hint={`${fmtInt(totals.clone)} em cópias do seu site`} />
-        <Stat label="Pessoas diferentes" value={fmtInt(totals.visitors)} hint="visitantes únicos" />
-        <Stat label="Desviados" value={fmtInt(totals.redirected)} hint={`${pct(totals.redirected, totals.requests)} das visitas foram mandadas de volta`} />
-        <Stat label="Recuperados" value={fmtInt(recovered.recovered)} hint={`visitantes de cópias que chegaram ao seu site (${fmtInt(recovered.arrivals)} chegadas)`} />
-        <Stat label="Cópias detectadas" value={fmtInt(beacons.hosts)} hint={`${fmtInt(beacons.beacons)} aviso(s) do código · ${fmtInt(beacons.stale)} de versão antiga`} />
-        <Stat label="Chance média de robô" value={totals.avg_score.toFixed(1)} hint="de 0 (pessoa) a 100 (robô)" />
-        <Stat label="Robôs de IA barrados" value={fmtInt(totals.blocked)} />
-        <Stat label="Acessos freados" value={fmtInt(totals.rate_limited)} hint="quem parecia robô e passou do limite" />
-        <Stat label="Página segura" value={fmtInt(totals.reduced)} hint="visitas mandadas para a página segura" />
-        <Stat label="Falhas da memória" value={ledger.total === 0 ? '—' : `${(ledger.rate * 100).toFixed(1)}%`} hint={`${fmtInt(ledger.errors)} falha(s) em ${fmtInt(ledger.total)} visitas (${ledger.windowMin} min)`} />
-      </div>
+
+      <section className="card statgroup">
+        <div className="card-head"><h2>Movimento</h2><span className="muted card-note">Quem visitou e quantos voltaram</span></div>
+        <div className="statgrid">
+          <Stat label="Visitas" value={fmtInt(totals.requests)} hint={`${fmtInt(totals.clone)} em cópias do seu site`} />
+          <Stat label="Pessoas diferentes" value={fmtInt(totals.visitors)} hint="visitantes únicos" />
+          <Stat label="Desviados" value={fmtInt(totals.redirected)} hint={`${pct(totals.redirected, totals.requests)} das visitas foram mandadas de volta`} />
+          <Stat label="Recuperados" value={fmtInt(recovered.recovered)} hint={`visitantes de cópias que chegaram ao seu site (${fmtInt(recovered.arrivals)} chegadas)`} />
+        </div>
+      </section>
+
+      <section className="card statgroup">
+        <div className="card-head"><h2>Proteção e robôs</h2><span className="muted card-note">O que o sistema barrou ou mandou para a página segura</span></div>
+        <div className="statgrid">
+          <Stat label="Cópias detectadas" value={fmtInt(beacons.hosts)} hint={`${fmtInt(beacons.beacons)} aviso(s) do código · ${fmtInt(beacons.stale)} de versão antiga`} />
+          <Stat label="Chance média de robô" value={totals.avg_score.toFixed(1)} hint="de 0 (pessoa) a 100 (robô)" />
+          <Stat label="Robôs de IA barrados" value={fmtInt(totals.blocked)} />
+          <Stat label="Acessos freados" value={fmtInt(totals.rate_limited)} hint="quem parecia robô e passou do limite" />
+          <Stat label="Página segura" value={fmtInt(totals.reduced)} hint="visitas mandadas para a página segura" />
+          <Stat label="Falhas da memória" value={ledger.total === 0 ? '—' : `${(ledger.rate * 100).toFixed(1)}%`} hint={`${fmtInt(ledger.errors)} falha(s) em ${fmtInt(ledger.total)} visitas (${ledger.windowMin} min)`} />
+        </div>
+      </section>
 
       <div className="card">
         <h2>Visitas por hora</h2>
@@ -106,7 +134,7 @@ export default async function OverviewPage() {
           })}
         </div>
         <div className="legend">
-          <span><i style={{ background: '#2e6f65' }} />página completa, bloqueadas e freadas</span>
+          <span><i style={{ background: '#2f7d4c' }} />página completa, bloqueadas e freadas</span>
           <span><i style={{ background: 'var(--warn)' }} />desviadas</span>
           <span className="mono" style={{ marginLeft: 'auto' }}>pico: {fmtInt(max)} visitas/h</span>
         </div>

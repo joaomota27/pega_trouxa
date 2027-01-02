@@ -20,7 +20,7 @@ export default async function ConfigPage() {
 
   return (
     <>
-      <PageHead title="Limites e isentos" sub="Proteções do sistema e quem nunca deve ser desviado." />
+      <PageHead eyebrow="Ajustes" title="Limites e isentos" sub="Proteções do sistema e quem nunca deve ser desviado." />
       <Help>
         <p><b>Limites</b> evitam exagero: quantos visitantes podem ser desviados por hora e por quanto tempo o sistema lembra de cada visitante.</p>
         <p><b>Isentos</b> são pessoas e redes que sempre veem a página completa, como você, sua equipe e seus clientes. Se você testa a página do seu computador, coloque o seu IP aqui.</p>

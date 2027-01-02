@@ -28,7 +28,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
 
   return (
     <>
-      <PageHead title="Visitas em tempo real" sub="Cada linha é uma visita ao seu site ou a uma cópia, da mais nova para a mais antiga.">
+      <PageHead eyebrow="Controle do tráfego" title="Visitas em tempo real" sub="Cada linha é uma visita ao seu site ou a uma cópia, da mais nova para a mais antiga.">
         <LiveToggle />
       </PageHead>
 

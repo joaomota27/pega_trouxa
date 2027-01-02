@@ -26,7 +26,7 @@ export default async function DomainsPage() {
 
   return (
     <>
-      <PageHead title="Meus sites e código" sub="Cadastre seus sites, diga para onde levar quem está numa cópia e pegue o código para colar." />
+      <PageHead eyebrow="Para começar" title="Meus sites e código" sub="Cadastre seus sites, diga para onde levar quem está numa cópia e pegue o código para colar." />
       <Help title="Como funciona (leia uma vez)">
         <p>Para trazer visitantes de volta, faça 3 coisas, nesta ordem: <b>1)</b> cadastre o endereço do seu site, <b>2)</b> diga qual página recebe quem está numa cópia e <b>3)</b> cole um pequeno código na sua página. Depois clique em <b>Publicar</b>.</p>
         <p>O código só age quando a sua página é aberta em um endereço que não é o seu. No seu site de verdade ele não faz nada.</p>

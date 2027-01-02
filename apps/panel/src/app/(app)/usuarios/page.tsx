@@ -16,7 +16,7 @@ export default async function UsersPage() {
   const now = Date.now();
   return (
     <>
-      <PageHead title="Pessoas com acesso" sub="Quem pode entrar neste painel. Todo acesso pede senha e código do celular (2FA)." />
+      <PageHead eyebrow="Ajustes" title="Pessoas com acesso" sub="Quem pode entrar neste painel. Todo acesso pede senha e código do celular (2FA)." />
       <Help>
         <p><b>Administrador</b> pode mudar tudo. <b>Somente leitura</b> só enxerga: serve para sócio ou sócia que só acompanha os números.</p>
         <p>Ao criar uma pessoa, o sistema mostra uma senha temporária <b>uma única vez</b>: copie e envie. No primeiro acesso ela troca a senha e liga o código do celular.</p>

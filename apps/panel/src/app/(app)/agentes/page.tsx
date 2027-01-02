@@ -21,7 +21,7 @@ export default async function AgentsPage() {
 
   return (
     <>
-      <PageHead title="Detecção de robôs" sub="O sistema dá a cada visita uma nota de 0 (pessoa) a 100 (robô) e decide o que fazer com robôs de IA." />
+      <PageHead eyebrow="Ajustes" title="Detecção de robôs" sub="O sistema dá a cada visita uma nota de 0 (pessoa) a 100 (robô) e decide o que fazer com robôs de IA." />
       <Help>
         <p>A nota soma pistas: se o acesso vem de servidor, se o navegador parece controlado por programa, se ninguém mexeu na página. Nota alta <b>só freia</b> o ritmo de acessos. Nunca bloqueia a pessoa nem muda o que ela vê.</p>
         <p>Robôs de IA conhecidos (ChatGPT, Claude, etc.) podem ser bloqueados. Robôs de anúncios (Meta, Google, TikTok) <b>nunca</b> são bloqueados e sempre veem a página completa.</p>

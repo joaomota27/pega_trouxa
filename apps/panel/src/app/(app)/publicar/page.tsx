@@ -18,7 +18,7 @@ export default async function PublishPage() {
   const admin = user.role === 'admin';
   return (
     <>
-      <PageHead title="Publicar" sub="Tudo o que você muda no painel só vale no ar depois de publicar.">
+      <PageHead eyebrow="Para começar" title="Publicar" sub="Tudo o que você muda no painel só vale no ar depois de publicar.">
         <span className="muted mono">no ar agora: {p.activeVersion ?? 'nada ainda'}</span>
       </PageHead>
       <Help>

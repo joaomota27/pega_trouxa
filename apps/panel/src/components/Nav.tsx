@@ -3,8 +3,10 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-type Item = { href: string; label: string; sub: string };
-const groups = (admin: boolean): Array<{ title?: string; items: Item[] }> => [
+export type NavItem = { href: string; label: string; sub: string };
+export type NavGroup = { title?: string; items: NavItem[] };
+
+export const navGroups = (admin: boolean): NavGroup[] => [
   { items: [{ href: '/', label: 'Início', sub: 'Resumo e primeiros passos' }] },
   {
     title: 'Para começar',
@@ -33,13 +35,24 @@ const groups = (admin: boolean): Array<{ title?: string; items: Item[] }> => [
   },
 ];
 
+/** Nome curto da página atual (para o topo no celular). */
+export function navTitleFor(path: string, admin: boolean): string {
+  for (const g of navGroups(admin)) {
+    for (const it of g.items) {
+      if (it.href === '/' ? path === '/' : path === it.href || path.startsWith(it.href + '/')) return it.label;
+    }
+  }
+  if (path.startsWith('/conta')) return 'Conta';
+  return 'Painel';
+}
+
 export function Nav({ admin }: { admin: boolean }) {
   const path = usePathname();
   const active = (href: string) => (href === '/' ? path === '/' : path === href || path.startsWith(href + '/'));
   return (
     <nav className="nav" aria-label="Principal">
-      {groups(admin).map((g, i) => (
-        <div key={i}>
+      {navGroups(admin).map((g, i) => (
+        <div className="nav-group" key={i}>
           {g.title && <small>{g.title}</small>}
           {g.items.map((it) => (
             <Link key={it.href} href={it.href} aria-current={active(it.href) ? 'page' : undefined}>
